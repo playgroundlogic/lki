@@ -23,8 +23,10 @@ type ResolvedCommand struct {
 	SelectedImpl *spec.Implementation
 	// ToolName is the name of the selected tool.
 	ToolName string
-	// ToolVersion is the version string found by LookPath (may be empty).
+	// ToolVersion is the version string found by probeToolVersion (may be empty).
 	ToolVersion string
+	// ExecPath is the resolved path to the executable.
+	ExecPath string
 }
 
 // ExecutionResult is the outcome of running a ResolvedCommand.

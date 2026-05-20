@@ -1,0 +1,656 @@
+package resolver
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/playgroundlogic/lki/internal/spec"
+)
+
+// InterpolateTemplate resolves parameter_mapping, evaluates template cases
+// (if cases-structured), and performs interpolation to produce the final
+// command string per Chapter 6 and Chapter 8.7.
+//
+// The interpolation grammar handles:
+//   {name}             — plain substitution
+//   {name.attr}        — attribute access (url.host, path.parent, etc.)
+//   {name[sep]}        — list join with separator
+//   {name|modifier}    — render modifier (shell_quoted, etc.)
+//
+// Returns the final command string (may contain shell metacharacters;
+// the caller checks needsShell to decide how to execute it).
+func InterpolateTemplate(s *spec.Spec, impl *spec.Implementation, params map[string]any) (string, error) {
+	// Step 1: resolve parameter_mapping into derived params
+	derived := make(map[string]any, len(params))
+	for k, v := range params {
+		derived[k] = v
+	}
+	for key, node := range impl.ParameterMapping {
+		val, err := evaluateMappingNode(node, params)
+		if err != nil {
+			return "", fmt.Errorf("parameter_mapping.%s: %w", key, err)
+		}
+		derived[key] = val
+	}
+
+	// Step 2: select the template string (cases or plain string)
+	templateStr, err := selectTemplate(impl.Template, params)
+	if err != nil {
+		return "", fmt.Errorf("template selection: %w", err)
+	}
+
+	// Step 3: interpolate {refs} in the template using derived params
+	result, err := interpolateString(templateStr, derived)
+	if err != nil {
+		return "", fmt.Errorf("template interpolation: %w", err)
+	}
+
+	return result, nil
+}
+
+// selectTemplate evaluates a yaml.Node that is either a plain string template
+// or a cases-structured template. Returns the selected template string.
+func selectTemplate(node yaml.Node, params map[string]any) (string, error) {
+	if node.Kind == 0 {
+		return "", nil
+	}
+	if node.Kind == yaml.ScalarNode {
+		return node.Value, nil
+	}
+	if node.Kind == yaml.MappingNode {
+		// Decode into a map to inspect: could be cases-structured
+		var m map[string]any
+		if err := node.Decode(&m); err != nil {
+			return "", fmt.Errorf("decode template map: %w", err)
+		}
+		if _, ok := m["cases"]; ok {
+			return evaluateCases(node, params)
+		}
+		if base, ok := m["base"]; ok {
+			return evaluateMergeTemplate(base.(string), node, params)
+		}
+		return "", fmt.Errorf("unrecognized template structure (keys: %v)", keys(m))
+	}
+	return "", fmt.Errorf("unexpected template YAML kind %v", node.Kind)
+}
+
+// evaluateCases evaluates a cases-structured template.
+// Returns the command from the first matching `when` clause, or the `default`.
+func evaluateCases(node yaml.Node, params map[string]any) (string, error) {
+	// Decode the cases
+	type caseEntry struct {
+		When    string `yaml:"when"`
+		Command string `yaml:"command"`
+		Value   string `yaml:"value"`
+		Default bool   // set when "when" is absent and the key is "default"
+	}
+	type casesNode struct {
+		Cases []yaml.Node `yaml:"cases"`
+	}
+
+	var cn casesNode
+	if err := node.Decode(&cn); err != nil {
+		return "", fmt.Errorf("decode cases: %w", err)
+	}
+
+	for _, caseNode := range cn.Cases {
+		var entry map[string]any
+		if err := caseNode.Decode(&entry); err != nil {
+			continue
+		}
+		// Check if this is a default case
+		_, isDefault := entry["default"]
+		when, hasWhen := entry["when"].(string)
+
+		if isDefault || (!hasWhen && when == "") {
+			// Default case
+			cmd := getString(entry, "command", entry["value"])
+			return cmd, nil
+		}
+
+		if hasWhen {
+			result, err := evalExpression(when, params)
+			if err != nil {
+				// Expression evaluation failure — skip to next case
+				continue
+			}
+			if result {
+				cmd := getString(entry, "command", entry["value"])
+				return cmd, nil
+			}
+		}
+	}
+
+	return "", fmt.Errorf("no matching case and no default in template")
+}
+
+// evaluateMergeTemplate applies merge-mode cases to a base template.
+func evaluateMergeTemplate(base string, node yaml.Node, params map[string]any) (string, error) {
+	type mergeCase struct {
+		When  string `yaml:"when"`
+		Merge struct {
+			AppendAfterBase  string `yaml:"append_after_base"`
+			PrependBeforeBase string `yaml:"prepend_before_base"`
+		} `yaml:"merge"`
+	}
+	type mergeNode struct {
+		Base  string      `yaml:"base"`
+		Cases []yaml.Node `yaml:"cases"`
+	}
+
+	var mn mergeNode
+	if err := node.Decode(&mn); err != nil {
+		return base, nil
+	}
+
+	result := base
+	for _, caseNode := range mn.Cases {
+		var entry map[string]any
+		caseNode.Decode(&entry)
+		when, _ := entry["when"].(string)
+		if when == "" {
+			continue
+		}
+		matched, err := evalExpression(when, params)
+		if err != nil || !matched {
+			continue
+		}
+		if mergeMap, ok := entry["merge"].(map[string]any); ok {
+			if append, ok := mergeMap["append_after_base"].(string); ok {
+				result += append
+			}
+			if prepend, ok := mergeMap["prepend_before_base"].(string); ok {
+				result = prepend + result
+			}
+		}
+	}
+	return result, nil
+}
+
+// evaluateMappingNode resolves one parameter_mapping entry (a yaml.Node that
+// is either a plain string value or a cases-structured mapping).
+func evaluateMappingNode(node yaml.Node, params map[string]any) (string, error) {
+	if node.Kind == 0 {
+		return "", nil
+	}
+	if node.Kind == yaml.ScalarNode {
+		return node.Value, nil
+	}
+	if node.Kind == yaml.MappingNode {
+		var m map[string]any
+		if err := node.Decode(&m); err != nil {
+			return "", err
+		}
+		if _, ok := m["cases"]; ok {
+			return evaluateCases(node, params)
+		}
+		// resolver_expansion or other special fields
+		if _, ok := m["resolver_expansion"]; ok {
+			return "", nil // resolver-side expansion deferred
+		}
+		return "", fmt.Errorf("unrecognized mapping node structure: %v", keys(m))
+	}
+	return "", nil
+}
+
+// interpolateString replaces all {expr} references in a template string
+// using the provided parameter map.
+// Handles: {name}, {name.attr}, {name[sep]}, {name|modifier}
+func interpolateString(s string, params map[string]any) (string, error) {
+	var result strings.Builder
+	for {
+		start := strings.Index(s, "{")
+		if start < 0 {
+			result.WriteString(s)
+			break
+		}
+		end := strings.Index(s[start:], "}")
+		if end < 0 {
+			result.WriteString(s)
+			break
+		}
+		end += start
+
+		result.WriteString(s[:start])
+		inner := s[start+1 : end]
+		s = s[end+1:]
+
+		val, err := resolveRef(inner, params)
+		if err != nil {
+			// For unknown refs, preserve the literal {ref} rather than failing
+			result.WriteString("{")
+			result.WriteString(inner)
+			result.WriteString("}")
+			continue
+		}
+		result.WriteString(val)
+	}
+	return result.String(), nil
+}
+
+// resolveRef resolves one interpolation reference: "name", "name.attr",
+// "name[sep]", "name|modifier", or combinations.
+func resolveRef(ref string, params map[string]any) (string, error) {
+	// Split off modifier: "name.attr|modifier" → ref="name.attr", mod="modifier"
+	ref, modifier := splitModifier(ref)
+
+	// Split list separator: "paths[ ]" or "paths[,]"
+	paramName, sep := splitListSep(ref)
+
+	// Split attribute access: "url.host" → param="url", attr="host"
+	param, attr := splitAttr(paramName)
+
+	// Look up the parameter value
+	val, ok := params[param]
+	if !ok {
+		return "", fmt.Errorf("unknown parameter %q", param)
+	}
+
+	var strVal string
+
+	if sep != "" {
+		// List join: {paths[ ]}
+		strVal = joinList(val, sep)
+	} else if attr != "" {
+		// Attribute access: {url.host}, {path.parent}, etc.
+		strVal = accessAttr(val, attr)
+	} else {
+		// Plain: {name}
+		strVal = toString(val)
+	}
+
+	// Apply modifier
+	if modifier != "" {
+		strVal = applyModifier(strVal, modifier)
+	}
+
+	return strVal, nil
+}
+
+// splitModifier splits "ref|modifier" into (ref, modifier).
+func splitModifier(s string) (ref, modifier string) {
+	if i := strings.Index(s, "|"); i >= 0 {
+		return s[:i], s[i+1:]
+	}
+	return s, ""
+}
+
+// splitListSep detects "name[sep]" notation, returns (name, sep).
+func splitListSep(s string) (name, sep string) {
+	if i := strings.Index(s, "["); i >= 0 {
+		j := strings.Index(s[i:], "]")
+		if j >= 0 {
+			sep = s[i+1 : i+j]
+			if sep == "" {
+				sep = " " // default separator
+			}
+			return s[:i], sep
+		}
+	}
+	return s, ""
+}
+
+// splitAttr splits "param.attr" into (param, attr).
+func splitAttr(s string) (param, attr string) {
+	if i := strings.Index(s, "."); i >= 0 {
+		return s[:i], s[i+1:]
+	}
+	return s, ""
+}
+
+// accessAttr retrieves a named attribute from a parameter value.
+// Supports common LKI type attributes: url.host, url.scheme, url.port,
+// path.parent, path.canonical, path.basename, duration.seconds.
+func accessAttr(val any, attr string) string {
+	s := toString(val)
+	switch attr {
+	case "host":
+		// URL → hostname (strip scheme and path)
+		if i := strings.Index(s, "://"); i >= 0 {
+			s = s[i+3:]
+		}
+		if i := strings.Index(s, "/"); i >= 0 {
+			s = s[:i]
+		}
+		// Strip port
+		if i := strings.LastIndex(s, ":"); i >= 0 {
+			s = s[:i]
+		}
+		return s
+	case "port":
+		if i := strings.Index(s, "://"); i >= 0 {
+			s = s[i+3:]
+		}
+		if i := strings.Index(s, "/"); i >= 0 {
+			s = s[:i]
+		}
+		if i := strings.LastIndex(s, ":"); i >= 0 {
+			return s[i+1:]
+		}
+		if strings.HasPrefix(toString(val), "https://") {
+			return "443"
+		}
+		return "80"
+	case "scheme":
+		if i := strings.Index(s, "://"); i >= 0 {
+			return s[:i]
+		}
+		return "https"
+	case "parent":
+		return filepath.Dir(s)
+	case "basename":
+		return filepath.Base(s)
+	case "canonical":
+		return s
+	case "seconds":
+		// Duration@1.x → seconds as integer string: "30s" → "30"
+		return parseDurationSeconds(s)
+	}
+	return s
+}
+
+// parseDurationSeconds converts "30s", "5m", "1h" to integer seconds string.
+func parseDurationSeconds(s string) string {
+	s = strings.TrimSpace(s)
+	if strings.HasSuffix(s, "s") {
+		return strings.TrimSuffix(s, "s")
+	}
+	if strings.HasSuffix(s, "m") {
+		var n int
+		fmt.Sscanf(s, "%d", &n)
+		return fmt.Sprintf("%d", n*60)
+	}
+	if strings.HasSuffix(s, "h") {
+		var n int
+		fmt.Sscanf(s, "%d", &n)
+		return fmt.Sprintf("%d", n*3600)
+	}
+	return s
+}
+
+// joinList converts a list-valued parameter to a string by joining elements.
+func joinList(val any, sep string) string {
+	switch v := val.(type) {
+	case []string:
+		return strings.Join(v, sep)
+	case []any:
+		parts := make([]string, len(v))
+		for i, item := range v {
+			parts[i] = toString(item)
+		}
+		return strings.Join(parts, sep)
+	default:
+		return toString(val)
+	}
+}
+
+// applyModifier applies one render modifier to a string value.
+func applyModifier(s, modifier string) string {
+	// Handle chained modifiers: "shell_quoted|null_to_empty" (though rare)
+	for _, mod := range strings.Split(modifier, "|") {
+		s = applySingleModifier(s, strings.TrimSpace(mod))
+	}
+	return s
+}
+
+func applySingleModifier(s, mod string) string {
+	switch mod {
+	case "shell_quoted":
+		return shellQuote(s)
+	case "shell_quoted_double":
+		return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"`
+	case "null_to_empty":
+		return s // null already handled at resolution time
+	case "url_encoded":
+		return urlEncode(s)
+	case "json_escaped":
+		return strings.ReplaceAll(s, `"`, `\"`)
+	}
+	return s
+}
+
+// shellQuote wraps s in single quotes, escaping embedded single quotes.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// urlEncode percent-encodes a string (basic ASCII version).
+func urlEncode(s string) string {
+	const safe = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~"
+	var b strings.Builder
+	for _, c := range s {
+		if strings.ContainsRune(safe, c) {
+			b.WriteRune(c)
+		} else {
+			b.WriteString(fmt.Sprintf("%%%02X", c))
+		}
+	}
+	return b.String()
+}
+
+// toString converts any value to a string for interpolation.
+func toString(v any) string {
+	if v == nil {
+		return ""
+	}
+	switch val := v.(type) {
+	case string:
+		return val
+	case bool:
+		if val {
+			return "true"
+		}
+		return "false"
+	case int:
+		return fmt.Sprintf("%d", val)
+	case int64:
+		return fmt.Sprintf("%d", val)
+	case float64:
+		if val == float64(int64(val)) {
+			return fmt.Sprintf("%d", int64(val))
+		}
+		return fmt.Sprintf("%g", val)
+	default:
+		return fmt.Sprintf("%v", v)
+	}
+}
+
+// ── Expression evaluator for `when` clauses (simplified) ─────────────────────
+
+// evalExpression evaluates a `when` expression against params.
+// Supports: "X is null/not null", "X == Y", "X != Y", "A and B", "A or B",
+// "X == Y and Z == W" (common patterns in the v0.2 specs).
+// F-042 noted that the full expression grammar is not formally parseable;
+// this is a good-enough evaluator for the patterns actually used in v0.2.
+func evalExpression(expr string, params map[string]any) (bool, error) {
+	expr = strings.TrimSpace(expr)
+
+	// Handle `and` first (lower precedence than comparisons in natural reading)
+	if parts := splitOnKeyword(expr, " and "); len(parts) > 1 {
+		for _, part := range parts {
+			result, err := evalExpression(part, params)
+			if err != nil || !result {
+				return false, err
+			}
+		}
+		return true, nil
+	}
+
+	// Handle `or`
+	if parts := splitOnKeyword(expr, " or "); len(parts) > 1 {
+		for _, part := range parts {
+			result, err := evalExpression(part, params)
+			if err == nil && result {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+
+	// "not X"
+	if strings.HasPrefix(expr, "not ") {
+		result, err := evalExpression(strings.TrimPrefix(expr, "not "), params)
+		return !result, err
+	}
+
+	// "X is not null"
+	if strings.HasSuffix(expr, " is not null") {
+		param := strings.TrimSuffix(expr, " is not null")
+		param = strings.TrimSpace(extractParamName(param))
+		v, ok := params[param]
+		return ok && v != nil && v != "", nil
+	}
+
+	// "X is null"
+	if strings.HasSuffix(expr, " is null") {
+		param := strings.TrimSuffix(expr, " is null")
+		param = strings.TrimSpace(extractParamName(param))
+		v, ok := params[param]
+		return !ok || v == nil || v == "", nil
+	}
+
+	// "X == Y"
+	if idx := strings.Index(expr, " == "); idx >= 0 {
+		left := strings.TrimSpace(expr[:idx])
+		right := strings.TrimSpace(expr[idx+4:])
+		leftVal := resolveParamOrLiteral(left, params)
+		rightVal := resolveParamOrLiteral(right, params)
+		return fmt.Sprintf("%v", leftVal) == strings.Trim(fmt.Sprintf("%v", rightVal), `"`), nil
+	}
+
+	// "X != Y"
+	if idx := strings.Index(expr, " != "); idx >= 0 {
+		left := strings.TrimSpace(expr[:idx])
+		right := strings.TrimSpace(expr[idx+4:])
+		leftVal := resolveParamOrLiteral(left, params)
+		rightVal := resolveParamOrLiteral(right, params)
+		return fmt.Sprintf("%v", leftVal) != strings.Trim(fmt.Sprintf("%v", rightVal), `"`), nil
+	}
+
+	// Boolean literal
+	if expr == "true" {
+		return true, nil
+	}
+	if expr == "false" {
+		return false, nil
+	}
+
+	// If the expression contains more complex grammar, default to true
+	// (conservative: don't omit template cases when unsure)
+	return true, nil
+}
+
+// splitOnKeyword splits expr on an exact keyword substring, respecting
+// that the keyword should appear as a standalone word.
+func splitOnKeyword(expr, keyword string) []string {
+	var parts []string
+	for {
+		idx := strings.Index(expr, keyword)
+		if idx < 0 {
+			parts = append(parts, expr)
+			break
+		}
+		parts = append(parts, strings.TrimSpace(expr[:idx]))
+		expr = expr[idx+len(keyword):]
+	}
+	return parts
+}
+
+// extractParamName strips attribute access from "param.attr" → "param".
+func extractParamName(s string) string {
+	if i := strings.Index(s, "."); i >= 0 {
+		return s[:i]
+	}
+	return s
+}
+
+// resolveParamOrLiteral resolves an expression atom: param ref or literal.
+func resolveParamOrLiteral(s string, params map[string]any) any {
+	s = strings.TrimSpace(s)
+	// Quoted string literal
+	if strings.HasPrefix(s, `"`) && strings.HasSuffix(s, `"`) {
+		return s[1 : len(s)-1]
+	}
+	// Boolean literals
+	if s == "true" {
+		return true
+	}
+	if s == "false" {
+		return false
+	}
+	// Parameter reference
+	paramName := extractParamName(s)
+	if v, ok := params[paramName]; ok {
+		return v
+	}
+	return s
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+func getString(m map[string]any, key string, fallback any) string {
+	if v, ok := m[key]; ok {
+		if s, ok := v.(string); ok {
+			return s
+		}
+	}
+	if s, ok := fallback.(string); ok {
+		return s
+	}
+	return ""
+}
+
+func keys(m map[string]any) []string {
+	ks := make([]string, 0, len(m))
+	for k := range m {
+		ks = append(ks, k)
+	}
+	return ks
+}
+
+// NeedsShell returns true if a command string requires shell execution
+// (contains shell metacharacters that can't be expressed as pure argv).
+// See F-052 for why some LKI specs require this.
+func NeedsShell(cmd string) bool {
+	shellMeta := []string{"&&", "||", ";", ">>", ">", "<", "|", "$(", "${", "&", "`"}
+	for _, m := range shellMeta {
+		if strings.Contains(cmd, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// BuildArgv constructs an argv from a non-shell command string.
+// Handles quoted args (single and double quotes) and space separation.
+// For shell commands, use ["sh", "-c", cmd] instead.
+func BuildArgv(cmd string) []string {
+	// Simple whitespace tokenizer that respects quoted strings
+	var args []string
+	var current strings.Builder
+	inSingle := false
+	inDouble := false
+
+	for _, ch := range strings.TrimSpace(cmd) {
+		switch {
+		case ch == '\'' && !inDouble:
+			inSingle = !inSingle
+		case ch == '"' && !inSingle:
+			inDouble = !inDouble
+		case (ch == ' ' || ch == '\t' || ch == '\n') && !inSingle && !inDouble:
+			if current.Len() > 0 {
+				args = append(args, current.String())
+				current.Reset()
+			}
+		default:
+			current.WriteRune(ch)
+		}
+	}
+	if current.Len() > 0 {
+		args = append(args, current.String())
+	}
+	return args
+}
