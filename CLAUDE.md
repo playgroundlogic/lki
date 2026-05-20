@@ -18,11 +18,12 @@ project. Read it first; it tells you what to read next.
 |---|---|
 | Edit or migrate a spec | [migrations/v0.1-to-v0.2.md](migrations/v0.1-to-v0.2.md) plus the spec in question |
 | Add a new finding | Tail of [findings/v0.2.md](findings/v0.2.md) for the format and tone |
+| Add a design doc, or unsure where a new doc goes | [DOC_ORGANIZATION.md](DOC_ORGANIZATION.md) |
 | Implement any tool | [TOOLING.md](TOOLING.md) for layout, conventions, and dependencies |
 | Implement `cedar-from-lki` | [cmd/cedar-from-lki/README.md](cmd/cedar-from-lki/README.md), Chapter 9 of format spec, both v2.0.0 projections under [projections/](projections/) |
 | Implement `lki-validate` | [cmd/lki-validate/README.md](cmd/lki-validate/README.md) and the full format spec |
 | Implement `lki-migrate` | [cmd/lki-migrate/README.md](cmd/lki-migrate/README.md) and [migrations/v0.1-to-v0.2.md](migrations/v0.1-to-v0.2.md) |
-| Work on flight plan compiler | [design/flight-plan-goalpost.md](design/flight-plan-goalpost.md) — this is the target |
+| Work on flight plan compiler | [design/flight-plan-format-draft.md](design/flight-plan-format-draft.md) (the structured spec) and [design/flight-plan-goalpost.md](design/flight-plan-goalpost.md) (the design-thinking) |
 | Understand falconry vocabulary | See "Vocabulary" section below |
 
 ## Project identity
