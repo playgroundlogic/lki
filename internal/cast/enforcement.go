@@ -1,0 +1,532 @@
+package cast
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/playgroundlogic/lki/internal/pdp"
+	"github.com/playgroundlogic/lki/internal/spec"
+)
+
+// buildPDPQueries constructs all Cedar authorization queries for a stoop.
+// One stoop may produce N queries (one per required capability), enforcing
+// intent-level atomicity per LKI_FORMAT Chapter 11.2.7 (F-006).
+//
+// The mapping from intent capability to Cedar query:
+//   filesystem.read  → Lki::Action::"Filesystem::Read"   resource=FilePath
+//   filesystem.write → Lki::Action::"Filesystem::Write"  resource=FilePath
+//   filesystem.delete → Lki::Action::"Filesystem::Delete" resource=FilePath
+//   network.outbound → Lki::Action::"Network::Outbound"   resource=Host
+//   state_mutation.git → Lki::Action::"StateMutation::Write::Git" resource=GitRepository
+//   process.spawn → Lki::Action::"Process::Spawn"         resource=Tool
+//
+// Parameters are mapped to entity IDs and attributes using the spec's
+// parameter declarations. When a capability uses interpolation (e.g. {path}),
+// the actual parameter value from the tool call is used.
+func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, castID string) ([]PDPQuery, error) {
+	var queries []PDPQuery
+	cap := s.Spec.Capability
+
+	// Principal entity — the cast's bird+falconer acts as the principal
+	principal := pdp.Entity{
+		Type: "Lki::Principal",
+		ID:   plan.principalID,
+		Attributes: map[string]any{
+			"id":          plan.principalID,
+			"labels":      plan.labels,
+			"working_dir": plan.workingDir,
+			"session_id":  plan.sessionID,
+		},
+	}
+
+	// Base context carried on every query
+	baseCtx := func(intentName, intentVersion, purpose string) map[string]any {
+		return map[string]any{
+			"intent_name":    intentName,
+			"intent_version": intentVersion,
+			"purpose":        purpose,
+		}
+	}
+
+	intentName := s.Spec.Intent
+	intentVersion := s.Spec.IntentVersion
+
+	capIdx := 0
+
+	// ── Network capabilities ──────────────────────────────────────────────
+	for _, n := range cap.Network {
+		if n.Direction != "outbound" {
+			continue // inbound not supported
+		}
+		// Check required_if condition (simplified: skip if there's a condition we can't evaluate)
+		if n.RequiredIf != "" && !evalRequiredIf(n.RequiredIf, toolInput) {
+			continue
+		}
+
+		// Resolve host from interpolation or literal
+		host := resolveInterp(n.Host, toolInput)
+		if host == "" {
+			host = "unknown-host"
+		}
+		// Strip port from host if present (e.g. "api.example.com:443" → "api.example.com")
+		hostOnly := host
+		if i := strings.Index(host, ":"); i > 0 {
+			hostOnly = host[:i]
+		}
+
+		// Resolve port
+		portVal := resolveInterp(n.Port, toolInput)
+		port := int64(443) // default
+		if portVal != "" && portVal != "{url.port}" {
+			fmt.Sscanf(portVal, "%d", &port)
+		}
+
+		// Resolve protocol
+		protocol := resolveInterp(n.Protocol, toolInput)
+		if protocol == "" || strings.Contains(protocol, "{") {
+			protocol = "https"
+		}
+
+		ctx := baseCtx(intentName, intentVersion, n.Purpose)
+		ctx["port"] = port
+		ctx["protocol"] = protocol
+
+		// Resource bounds from parameters
+		for _, p := range s.Spec.Signature.Inputs {
+			if p.IsResourceBound {
+				if v, ok := toolInput[p.Name]; ok {
+					ctx[p.Name+"_bound"] = durationToSeconds(fmt.Sprintf("%v", v))
+				}
+			}
+		}
+
+		q := PDPQuery{
+			CapabilitySource: fmt.Sprintf("network[%d]", capIdx),
+			Query: pdp.Query{
+				Principal: principal,
+				Action:    `Lki::Action::"Network::Outbound"`,
+				Resource: pdp.Entity{
+					Type: "Lki::Host",
+					ID:   hostOnly,
+					Attributes: map[string]any{
+						"fqdn":        hostOnly,
+						"is_loopback": isLoopback(hostOnly),
+						"is_private":  isPrivate(hostOnly),
+						"is_metadata": isMetadata(hostOnly),
+					},
+				},
+				Context: ctx,
+			},
+		}
+		queries = append(queries, q)
+		capIdx++
+	}
+
+	// ── Filesystem capabilities ───────────────────────────────────────────
+	fsIdx := 0
+	for _, f := range cap.Filesystem {
+		if f.RequiredIf != "" && !evalRequiredIf(f.RequiredIf, toolInput) {
+			continue
+		}
+
+		actionName := filesystemAction(f.Operation)
+
+		// Resolve paths — may be a list or a single interpolation
+		paths := resolveFilePaths(f.Paths, toolInput)
+		if len(paths) == 0 {
+			paths = []string{"/unknown"}
+		}
+
+		purpose := f.Purpose
+		if purpose == "" {
+			purpose = "user_facing"
+		}
+
+		for _, path := range paths {
+			ctx := baseCtx(intentName, intentVersion, purpose)
+			ctx["recursive"] = boolValue(f.Recursive)
+			ctx["follow_symlinks"] = boolValue(f.FollowSymlinks)
+
+			// Add resource-bound parameters
+			for _, p := range s.Spec.Signature.Inputs {
+				if p.IsResourceBound {
+					if v, ok := toolInput[p.Name]; ok {
+						ctx[p.Name+"_bound"] = durationToSeconds(fmt.Sprintf("%v", v))
+					}
+				}
+			}
+
+			q := PDPQuery{
+				CapabilitySource: fmt.Sprintf("filesystem[%d]", fsIdx),
+				Query: pdp.Query{
+					Principal: principal,
+					Action:    fmt.Sprintf(`Lki::Action::"%s"`, actionName),
+					Resource: pdp.Entity{
+						Type: "Lki::FilePath",
+						ID:   path,
+						Attributes: filePathAttributes(path, plan.workingDir),
+					},
+					Context: ctx,
+				},
+			}
+			queries = append(queries, q)
+		}
+		fsIdx++
+	}
+
+	// ── StateMutation capabilities ────────────────────────────────────────
+	for smIdx, sm := range cap.StateMutation {
+		if sm.RequiredIf != "" && !evalRequiredIf(sm.RequiredIf, toolInput) {
+			continue
+		}
+
+		if strings.HasPrefix(sm.ResourceType, "GitRepository") {
+			// Resolve resource identifier
+			repoPath := resolveInterp(sm.ResourceIdentifier, toolInput)
+			if repoPath == "" {
+				if v, ok := toolInput["repository_path"].(string); ok {
+					repoPath = v
+				} else {
+					repoPath = plan.workingDir
+				}
+			}
+
+			ctx := baseCtx(intentName, intentVersion, sm.Purpose)
+			ctx["operation"] = "commit" // git write = commit operation
+			ctx["visibility"] = sm.Visibility
+			ctx["durability"] = sm.Durability
+			ctx["reversibility"] = sm.Reversibility
+			ctx["message_subject_length"] = int64(50) // stub
+			ctx["files_affected_count"] = int64(1)    // stub
+
+			q := PDPQuery{
+				CapabilitySource: fmt.Sprintf("state_mutation[%d]", smIdx),
+				Query: pdp.Query{
+					Principal: principal,
+					Action:    `Lki::Action::"StateMutation::Write::Git"`,
+					Resource: pdp.Entity{
+						Type: "Lki::GitRepository",
+						ID:   repoPath,
+						Attributes: map[string]any{
+							"canonical_path":            repoPath,
+							"working_dir_rooted":        strings.HasPrefix(repoPath, plan.workingDir),
+							"current_branch":            "main",
+							"has_uncommitted_changes":   true,
+							"is_detached_head":          false,
+							"has_in_progress_operation": false,
+							"remote_count":              int64(1),
+						},
+					},
+					Context: ctx,
+				},
+			}
+			queries = append(queries, q)
+		}
+		// FilePath mutations handled as filesystem ops; skip here
+	}
+
+	// ── Process capabilities ──────────────────────────────────────────────
+	for procIdx, p := range cap.Process {
+		if p.Operation != "spawn" {
+			continue
+		}
+		if p.RequiredIf != "" && !evalRequiredIf(p.RequiredIf, toolInput) {
+			continue
+		}
+		// Git spawn subsumed by git scope — skip if there's also a state_mutation.git
+		hasGitMutation := false
+		for _, sm := range cap.StateMutation {
+			if strings.HasPrefix(sm.ResourceType, "GitRepository") {
+				hasGitMutation = true
+			}
+		}
+		if p.Target == "git" && hasGitMutation {
+			continue
+		}
+		// implementation_detail spawns subsumed by workspace
+		if p.Purpose == "implementation_detail" && len(cap.Filesystem) > 0 {
+			continue
+		}
+
+		ctx := baseCtx(intentName, intentVersion, p.Purpose)
+		ctx["uid_required"] = p.UIDRequired
+		if ctx["uid_required"] == "" {
+			ctx["uid_required"] = "current"
+		}
+		ctx["arg_count"] = int64(3)
+
+		q := PDPQuery{
+			CapabilitySource: fmt.Sprintf("process[%d]", procIdx),
+			Query: pdp.Query{
+				Principal: principal,
+				Action:    `Lki::Action::"Process::Spawn"`,
+				Resource: pdp.Entity{
+					Type: "Lki::Tool",
+					ID:   p.Target,
+					Attributes: map[string]any{
+						"name":              p.Target,
+						"is_system_critical": false,
+						"version_available":  "unknown",
+					},
+				},
+				Context: ctx,
+			},
+		}
+		queries = append(queries, q)
+		_ = procIdx
+	}
+
+	return queries, nil
+}
+
+// EvaluateStoop evaluates all PDP queries for a stoop and returns the results.
+// Per Chapter 11.2.7 (F-006): atomicity requires ALL queries to Allow;
+// any Deny fails the stoop.
+func EvaluateStoop(c *Cast, queries []PDPQuery) ([]PDPQuery, bool, error) {
+	result := make([]PDPQuery, len(queries))
+	allAllow := true
+
+	for i, q := range queries {
+		start := time.Now()
+		decision, err := pdp.Evaluate(c.schema, c.policies, q.Query)
+		elapsed := time.Since(start).Milliseconds()
+		if err != nil {
+			return nil, false, fmt.Errorf("PDP evaluate %s: %w", q.CapabilitySource, err)
+		}
+		result[i] = PDPQuery{
+			CapabilitySource: q.CapabilitySource,
+			Query:            q.Query,
+			Decision:         decision,
+			DurationMS:       elapsed,
+		}
+		if !decision.Allowed {
+			allAllow = false
+			// Per atomicity rule: if any Deny, fail immediately.
+			// Continue evaluating to collect all decisions for the audit log.
+		}
+	}
+	return result, allAllow, nil
+}
+
+// ── Helper functions ──────────────────────────────────────────────────────────
+
+type pdpPrincipal struct {
+	principalID string
+	labels      []string
+	workingDir  string
+	sessionID   string
+}
+
+func filesystemAction(operation string) string {
+	switch operation {
+	case "read":
+		return "Filesystem::Read"
+	case "write":
+		return "Filesystem::Write"
+	case "delete":
+		return "Filesystem::Delete"
+	case "execute":
+		return "Filesystem::Execute"
+	default:
+		return "Filesystem::Read"
+	}
+}
+
+// resolveInterp resolves a simple {param_name} interpolation from toolInput.
+// Returns the raw string if no interpolation is found.
+func resolveInterp(s string, input map[string]any) string {
+	if !strings.Contains(s, "{") {
+		return s
+	}
+	// Handle {param_name} and {param_name.attribute}
+	if strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}") {
+		inner := s[1 : len(s)-1]
+		// Strip attribute suffix: "url.host" → param="url"
+		param := inner
+		if dot := strings.Index(inner, "."); dot > 0 {
+			param = inner[:dot]
+			attr := inner[dot+1:]
+			if v, ok := input[param]; ok {
+				return extractAttr(fmt.Sprintf("%v", v), attr)
+			}
+		}
+		if v, ok := input[param]; ok {
+			return fmt.Sprintf("%v", v)
+		}
+	}
+	return s
+}
+
+// extractAttr tries to pull a URL attribute (host, port, scheme) from a URL string.
+func extractAttr(urlStr, attr string) string {
+	switch attr {
+	case "host":
+		// Basic URL host extraction: strip scheme and path
+		s := urlStr
+		if i := strings.Index(s, "://"); i >= 0 {
+			s = s[i+3:]
+		}
+		if i := strings.Index(s, "/"); i >= 0 {
+			s = s[:i]
+		}
+		// Strip port
+		if i := strings.LastIndex(s, ":"); i >= 0 {
+			s = s[:i]
+		}
+		return s
+	case "port":
+		s := urlStr
+		if i := strings.Index(s, "://"); i >= 0 {
+			s = s[i+3:]
+		}
+		if i := strings.Index(s, "/"); i >= 0 {
+			s = s[:i]
+		}
+		if i := strings.LastIndex(s, ":"); i >= 0 {
+			return s[i+1:]
+		}
+		if strings.HasPrefix(urlStr, "https://") {
+			return "443"
+		}
+		return "80"
+	case "scheme":
+		if i := strings.Index(urlStr, "://"); i >= 0 {
+			return urlStr[:i]
+		}
+		return "https"
+	case "canonical":
+		return urlStr
+	}
+	return urlStr
+}
+
+// resolveFilePaths returns the concrete file paths from a capability's paths field.
+func resolveFilePaths(pathsField any, input map[string]any) []string {
+	if pathsField == nil {
+		return nil
+	}
+	switch v := pathsField.(type) {
+	case string:
+		resolved := resolveInterp(v, input)
+		if resolved != "" {
+			return []string{resolved}
+		}
+	case []any:
+		var result []string
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				resolved := resolveInterp(s, input)
+				if resolved != "" {
+					result = append(result, resolved)
+				}
+			}
+		}
+		return result
+	}
+	return nil
+}
+
+// filePathAttributes returns observed attributes for a FilePath entity.
+// In Session 3 these are derived from the path string; Session 4 will
+// do actual filesystem inspection.
+func filePathAttributes(path, workingDir string) map[string]any {
+	isWithin := workingDir != "" && strings.HasPrefix(path, workingDir)
+	isSystem := isSystemPath(path)
+	return map[string]any{
+		"canonical":             path,
+		"is_absolute":           strings.HasPrefix(path, "/"),
+		"extension":             pathExtension(path),
+		"is_system_path":        isSystem,
+		"is_within_working_dir": isWithin,
+		"exists":                false, // stub: not doing fs calls
+		"is_writable_by_policy": !isSystem,
+	}
+}
+
+func isSystemPath(path string) bool {
+	systemPrefixes := []string{"/etc", "/usr", "/bin", "/sbin", "/var", "/boot", "/lib", "/lib64"}
+	for _, prefix := range systemPrefixes {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func pathExtension(path string) string {
+	if i := strings.LastIndex(path, "."); i > 0 {
+		if j := strings.LastIndex(path, "/"); j < i {
+			return path[i:]
+		}
+	}
+	return ""
+}
+
+func isLoopback(host string) bool {
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
+}
+
+func isPrivate(host string) bool {
+	return strings.HasPrefix(host, "10.") ||
+		strings.HasPrefix(host, "192.168.") ||
+		strings.HasPrefix(host, "172.")
+}
+
+func isMetadata(host string) bool {
+	return host == "169.254.169.254" || host == "metadata.google.internal"
+}
+
+// boolValue converts an any value (possibly string or bool) to bool.
+func boolValue(v any) bool {
+	switch b := v.(type) {
+	case bool:
+		return b
+	case string:
+		return b == "true"
+	}
+	return false
+}
+
+// durationToSeconds converts a duration string like "30s" to seconds (int64).
+func durationToSeconds(s string) int64 {
+	s = strings.TrimSpace(s)
+	if strings.HasSuffix(s, "s") {
+		var n int64
+		fmt.Sscanf(s, "%d", &n)
+		return n
+	}
+	if strings.HasSuffix(s, "m") {
+		var n int64
+		fmt.Sscanf(s, "%d", &n)
+		return n * 60
+	}
+	if strings.HasSuffix(s, "h") {
+		var n int64
+		fmt.Sscanf(s, "%d", &n)
+		return n * 3600
+	}
+	return 30 // default
+}
+
+// evalRequiredIf evaluates a simple required_if expression against input params.
+// For Session 3, handles only "X is not null" and "X is null".
+func evalRequiredIf(expr string, input map[string]any) bool {
+	expr = strings.TrimSpace(expr)
+	// "param is not null" → required if param is set in input
+	if strings.HasSuffix(expr, "is not null") {
+		param := strings.TrimSuffix(strings.TrimSpace(expr), "is not null")
+		param = strings.TrimSpace(param)
+		v, ok := input[param]
+		return ok && v != nil && v != ""
+	}
+	// "param is null" → required if param is absent
+	if strings.HasSuffix(expr, "is null") {
+		param := strings.TrimSuffix(strings.TrimSpace(expr), "is null")
+		param = strings.TrimSpace(param)
+		v, ok := input[param]
+		return !ok || v == nil || v == ""
+	}
+	// Default: assume capability is required
+	return true
+}
