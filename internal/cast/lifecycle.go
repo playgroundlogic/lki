@@ -140,6 +140,11 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 		}, c.checkThwartRecall(), nil
 	}
 
+	// Canonicalize FilePath parameters ONCE, before both policy evaluation and
+	// execution. This closes F-053 (FilePath portion): Cedar evaluates the same
+	// canonical path that the resolver executes against.
+	params = CanonicalizeFilePaths(intentSpec, params, c.castWorkingDir())
+
 	principal := c.castPrincipal()
 	queries, err := buildPDPQueries(intentSpec, params, principal, c.id)
 	if err != nil {

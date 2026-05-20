@@ -29,3 +29,8 @@ func NewCastForTest(schema *pdp.Schema, policies *pdp.Policies) *Cast {
 		policies: policies,
 	}
 }
+
+// CanonicalizeFilePathsExported wraps CanonicalizeFilePaths for test use.
+func CanonicalizeFilePathsExported(s *spec.Spec, params map[string]any, workspace string) map[string]any {
+	return CanonicalizeFilePaths(s, params, workspace)
+}
