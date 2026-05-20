@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -11,14 +12,36 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// ErrUnsupportedFormatVersion is returned by LoadFile when lki_version is
+// not in SupportedFormatVersions. LoadDir silently skips such files.
+var ErrUnsupportedFormatVersion = errors.New("unsupported lki_version")
+
 // LoadFile parses a single LKI spec file at the given path.
-// Returns an error for I/O failures, YAML parse failures, or missing
-// required top-level fields. Deeper validation (capability shape,
-// type registry resolution, etc.) is the responsibility of lki-validate.
+// Returns ErrUnsupportedFormatVersion (wrapped) when lki_version is not in
+// SupportedFormatVersions. Returns errors for I/O failures, YAML parse
+// failures, or missing required top-level fields. Deeper validation
+// (capability shape, type registry resolution, etc.) is lki-validate's job.
 func LoadFile(path string) (*Spec, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+
+	// Peek at lki_version before full unmarshal so we can return the sentinel
+	// error before YAML structure differences cause confusing unmarshal errors.
+	// A missing lki_version ("") is treated as unsupported — all v0.2 specs
+	// must declare it, and pre-v0.2 specs (which have no lki_version field)
+	// should be skipped cleanly.
+	var peek struct {
+		LKIVersion string `yaml:"lki_version"`
+	}
+	_ = yaml.Unmarshal(data, &peek)
+	if !IsSupportedFormatVersion(peek.LKIVersion) {
+		ver := peek.LKIVersion
+		if ver == "" {
+			ver = "(missing)"
+		}
+		return nil, fmt.Errorf("%s: %w: %s", path, ErrUnsupportedFormatVersion, ver)
 	}
 
 	var s Spec
@@ -63,6 +86,9 @@ func LoadDir(dir string) ([]*Spec, error) {
 	for _, p := range paths {
 		s, err := LoadFile(p)
 		if err != nil {
+			if errors.Is(err, ErrUnsupportedFormatVersion) {
+				continue // silently skip older/future format versions
+			}
 			return nil, err
 		}
 		specs = append(specs, s)

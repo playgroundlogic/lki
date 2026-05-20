@@ -1,6 +1,7 @@
 package spec
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -144,12 +145,13 @@ func TestLoadDir(t *testing.T) {
 		t.Fatalf("LoadDir: %v", err)
 	}
 
-	// Expect 14 specs: 7 intents × 2 versions
-	if n := len(specs); n != 14 {
-		t.Errorf("LoadDir count: got %d, want 14 (7 intents × 2 versions)", n)
+	// Expect 7 specs: 7 intents × 1 supported version (v0.2).
+	// v1.0.0 specs (lki_version "0.1") are skipped silently via ErrUnsupportedFormatVersion.
+	if n := len(specs); n != 7 {
+		t.Errorf("LoadDir count: got %d, want 7 (7 intents × 1 supported version)", n)
 	}
 
-	// Verify intents are loaded by name (each appears twice, once per version)
+	// Verify each intent appears exactly once (the v2.0.0 file)
 	intents := map[string]int{}
 	for _, s := range specs {
 		intents[s.Spec.Intent]++
@@ -159,9 +161,21 @@ func TestLoadDir(t *testing.T) {
 		"remove_files", "commit_changes", "write_file",
 	}
 	for _, name := range expectedIntents {
-		if intents[name] != 2 {
-			t.Errorf("intent %s: got %d specs, want 2", name, intents[name])
+		if intents[name] != 1 {
+			t.Errorf("intent %s: got %d specs, want 1", name, intents[name])
 		}
+	}
+}
+
+func TestLoadFile_UnsupportedVersion(t *testing.T) {
+	// v1.0.0 specs have lki_version "0.1" which is not supported by the v0.2 parser.
+	path := filepath.Join(repoRoot(t), "specs", "cli", "fetch_url", "v1.0.0.yaml")
+	_, err := LoadFile(path)
+	if err == nil {
+		t.Fatal("expected error for unsupported format version, got nil")
+	}
+	if !errors.Is(err, ErrUnsupportedFormatVersion) {
+		t.Errorf("expected ErrUnsupportedFormatVersion, got: %v", err)
 	}
 }
 

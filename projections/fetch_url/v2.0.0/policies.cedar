@@ -1,11 +1,6 @@
 // Cedar policy templates for fetch_url@2.0.0
 // LKI format version: 0.2
 // Three-tier structure per Chapter 9.8.
-//
-// CHANGES FROM v1.0.0 PROJECTION:
-//   - Policies now reference context.purpose for finer-grained rules
-//   - Resource bound policies (over context.timeout_bound) added
-//   - intent_name comparisons remain the same (intent is context, not entity)
 
 // ===========================================================================
 // TIER 1: SAFETY FLOOR
@@ -58,6 +53,19 @@ when {
 // Reasonable defaults. Operators relax or tighten via tenant template.
 // ===========================================================================
 
+// Baseline: agents may write fetch_url output to their working directory
+permit (
+  principal,
+  action == Lki::Action::"Filesystem::Write",
+  resource
+)
+when {
+  context.intent_name == "fetch_url" &&
+  context.purpose == "user_facing" &&
+  resource.is_within_working_dir &&
+  !resource.is_system_path
+};
+
 // Baseline: agents may fetch from public HTTPS endpoints
 permit (
   principal,
@@ -70,19 +78,6 @@ when {
   context.purpose == "user_facing" &&
   !resource.is_loopback &&
   !resource.is_private
-};
-
-// Baseline: agents may write fetch_url output to their working directory
-permit (
-  principal,
-  action == Lki::Action::"Filesystem::Write",
-  resource
-)
-when {
-  context.intent_name == "fetch_url" &&
-  context.purpose == "user_facing" &&
-  resource.is_within_working_dir &&
-  !resource.is_system_path
 };
 
 // Baseline: resource bound on timeout
@@ -129,3 +124,4 @@ when {
 // EXAMPLE: rate limit (Cedar can't express rate limits natively; this is
 // a TODO marker for runtime extension that consults stateful budget pools)
 // — see F-034 in FINDINGS_v0.2.md for v0.3 breach_handling design
+

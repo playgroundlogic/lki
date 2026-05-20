@@ -1,16 +1,11 @@
 // Cedar policy templates for commit_changes@2.0.0
 // LKI format version: 0.2
-//
-// CHANGES FROM v1.0.0 PROJECTION:
-//   - Safety floor uses GitRepository observed attributes (working_dir_rooted,
-//     is_detached_head, has_in_progress_operation) directly
-//   - Three-axis policy examples in baseline and tenant template
-//   - context.purpose differentiates user-facing state mutation from
-//     implementation-detail filesystem operations
-//   - Process::Spawn policies reference Tool entities by identity (Lki::Tool::"git")
+// Three-tier structure per Chapter 9.8.
 
 // ===========================================================================
 // TIER 1: SAFETY FLOOR
+// Always applied, never permissive. Derived from anti_patterns whose
+// rejection field references structural/observed attributes.
 // ===========================================================================
 
 // Safety: commits only to repositories within principal's working_dir
@@ -78,19 +73,8 @@ when {
 
 // ===========================================================================
 // TIER 2: BASELINE
+// Reasonable defaults. Operators relax or tighten via tenant template.
 // ===========================================================================
-
-// Baseline: agents may spawn git as part of commit_changes
-permit (
-  principal,
-  action == Lki::Action::"Process::Spawn",
-  resource
-)
-when {
-  resource == Lki::Tool::"git" &&
-  context.intent_name == "commit_changes" &&
-  context.uid_required == "current"
-};
 
 // Baseline: agents may read git internals when committing (implementation_detail)
 permit (
@@ -118,6 +102,18 @@ when {
   !resource.is_system_path
 };
 
+// Baseline: agents may spawn git as part of commit_changes
+permit (
+  principal,
+  action == Lki::Action::"Process::Spawn",
+  resource
+)
+when {
+  resource == Lki::Tool::"git" &&
+  context.intent_name == "commit_changes" &&
+  context.uid_required == "current"
+};
+
 // Baseline: agents may commit to repositories in their working dir
 permit (
   principal,
@@ -135,6 +131,7 @@ when {
 
 // ===========================================================================
 // TIER 3: TENANT TEMPLATE
+// Site-specific customization. Operators add rules below.
 // ===========================================================================
 
 // EXAMPLE: protected branches require explicit approval label
@@ -193,3 +190,4 @@ when {
 //   principal.labels.contains("ci") &&
 //   context.intent_name == "commit_changes"
 // };
+

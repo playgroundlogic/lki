@@ -8,7 +8,6 @@ package main
 import (
 	"flag"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,23 +54,18 @@ func main() {
 }
 
 func run(specsDir, outDir, targetVersion string) error {
-	// Load specs, tolerating parse failures for files that are likely older
-	// format versions (their YAML structure may be incompatible with the v0.2 parser).
-	var filtered []*spec.Spec
-	var skipped int
-
-	allSpecs, err := tryLoadDir(specsDir, targetVersion, &skipped)
+	// LoadDir skips files with unsupported lki_version (ErrUnsupportedFormatVersion)
+	// and returns only specs the v0.2 parser can handle.
+	allSpecs, err := spec.LoadDir(specsDir)
 	if err != nil {
 		return fmt.Errorf("load specs: %w", err)
 	}
+
+	var filtered []*spec.Spec
 	for _, s := range allSpecs {
 		if s.LKIVersion == targetVersion {
 			filtered = append(filtered, s)
 		}
-	}
-
-	if skipped > 0 {
-		fmt.Fprintf(os.Stderr, "cedar-from-lki: skipped %d file(s) with incompatible format version\n", skipped)
 	}
 
 	if len(filtered) == 0 {
@@ -87,42 +81,6 @@ func run(specsDir, outDir, targetVersion string) error {
 	}
 
 	return nil
-}
-
-// tryLoadDir attempts to load all .yaml files under dir, skipping files that
-// fail to parse (likely older format versions). Skipped file count is added
-// to the skipped pointer.
-func tryLoadDir(dir, targetVersion string, skipped *int) ([]*spec.Spec, error) {
-	var specs []*spec.Spec
-	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() || (!strings.HasSuffix(p, ".yaml") && !strings.HasSuffix(p, ".yml")) {
-			return nil
-		}
-		s, parseErr := spec.LoadFile(p)
-		if parseErr != nil {
-			// If the file fails to parse, check if it might be an older format version
-			// by looking at the filename (v1.*.yaml pattern suggests v0.1 format).
-			base := filepath.Base(p)
-			if strings.HasPrefix(base, "v1.") {
-				*skipped++
-				return nil // skip older format specs gracefully
-			}
-			return parseErr // hard error for unexpected parse failures
-		}
-		if !spec.IsSupportedFormatVersion(s.LKIVersion) {
-			*skipped++
-			return nil
-		}
-		specs = append(specs, s)
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return specs, nil
 }
 
 func projectSpec(s *spec.Spec, outDir string) error {
