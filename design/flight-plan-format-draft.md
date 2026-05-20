@@ -1,0 +1,546 @@
+# Flight Plan Format — Draft Specification (v0.1)
+
+**Status:** Draft; formalizes the goalpost in [flight-plan-goalpost.md](flight-plan-goalpost.md)
+**Format version:** `0.1`
+**Compatible with:** LKI format v0.2
+**Date:** 2026-05-19
+
+## Status of this document
+
+This is a **draft** specification, not a shipped format. It lives in
+`design/` rather than `format/` because the format hasn't graduated to
+the immutability discipline yet — the compiler doesn't exist, the
+runtime (gauntlet) doesn't exist, and the format's rough edges are
+unknown. Formalization here gives the compiler implementation a clear
+target; graduation to `format/flight-plan/v0.1/FORMAT.md` (or
+equivalent layout) happens when the format has been exercised against
+real implementation work and stabilized.
+
+The companion document [flight-plan-goalpost.md](flight-plan-goalpost.md)
+captures the design-thinking that produced this draft. This document
+captures the structure for implementation.
+
+## Purpose
+
+A flight plan is the operator's structured contract with a cast. It
+declares:
+
+- What the agent should do (`quarry`)
+- Which bird flies the cast (`bird`)
+- Who authorizes the flight (`falconer`)
+- Where the agent may operate (`scope`)
+- What it costs (`budget`)
+- When to recall it (`recall`)
+
+The flight plan compiler translates this into the LKI/Cedar substrate
+the gauntlet runtime enforces. The flight plan is what humans write;
+the substrate is what the runtime consumes; the compiler is the
+bridge.
+
+## Document structure
+
+A flight plan is a single YAML document with the top-level fields
+described in this section. All top-level fields except `quarry`,
+`bird`, `falconer`, `scope`, and `recall` are optional with defaults.
+
+```yaml
+flight_plan_version: "0.1"
+requires_lki_version: "0.2"
+
+quarry: <string, required>
+bird: <reference, required>
+falconer: <reference, required>
+
+scope: <Scope, required>
+budget: <Budget, optional, defaults below>
+recall: <Recall, required>
+
+metadata: <Metadata, optional>
+```
+
+### Versioning fields
+
+**`flight_plan_version`** — the version of THIS format. Required.
+Currently only `"0.1"` is defined. The compiler refuses to consume
+flight plans declaring an unsupported version.
+
+**`requires_lki_version`** — the LKI format version this flight plan
+is compatible with. Required. The compiler refuses to consume flight
+plans declaring an LKI version it can't project against.
+
+If omitted, both versions default to the values the compiler binary
+was built against. Explicit declaration is recommended for shipped
+flight plans.
+
+### `quarry` (string, required)
+
+The structured statement of what the agent should accomplish. Treated
+as a multi-line string. The LLM consumes this as its briefing.
+
+The quarry is **prose**, not structured. Decomposition into structured
+sub-goals is deferred to v0.2 of the flight plan format. For v0.1,
+clarity of the prose is the operator's responsibility.
+
+Convention: write the quarry as a sequence of imperative statements,
+each on its own line. Bullets and numbered lists are permitted but
+not required.
+
+```yaml
+quarry: |
+  Migrate JSON config files in ./configs/ to YAML.
+  Create one .yaml per .json with identical structure.
+  Delete the .json files after successful migration.
+  Commit the result with message "Migrate configs to YAML".
+```
+
+### `bird` (string, required)
+
+Reference to the LLM that flies the cast. Currently a free-form
+string identifier; future versions resolve this against the mews
+registry which records bird identity, capability attestations
+(bewits), and pricing characteristics.
+
+For v0.1, accepted values are documented identifiers like
+`claude-sonnet-4-5`, `claude-opus-4-7`, `gpt-4o-2024-11-20`. The
+compiler does not validate that the bird is callable; it only emits
+the reference into the cast plan.
+
+```yaml
+bird: claude-sonnet-4-5
+```
+
+### `falconer` (string, required)
+
+The principal authorizing the flight. Currently an email address;
+future versions resolve this against the eyrie principal registry
+which provides authentication and signing keys.
+
+```yaml
+falconer: scott@playgroundlogic.co
+```
+
+### `scope` (Scope, required)
+
+The load-bearing section. Declares which resources the agent may
+touch and which operations it may perform on each. Compiles to the
+authorization layer of the cast — Cedar permits matching the
+declared scope; default-deny for everything else.
+
+```yaml
+scope:
+  workspace: <FilePath, optional>
+  git: <GitScope, optional>
+  network: <NetworkScope, optional, default: deny>
+  process: <ProcessScope, optional, default: deny>
+  state_mutations: <list<StateMutationScope>, optional>
+```
+
+**`workspace`** — a single filesystem path. The agent may read, write,
+delete, and execute files within this path and its descendants.
+Equivalent to a Cedar permit on `Filesystem::*` actions where
+`resource.path` satisfies `is_within_working_dir == true` with
+`working_dir == workspace`.
+
+**`git`** — git-specific scope. Compiles to `StateMutation::Write::Git`
+permits and optionally to `Network::Outbound` permits for git remotes.
+
+```yaml
+git:
+  repo: <FilePath, defaults to workspace>
+  branch: <string, defaults to current branch>
+  push: <bool, default: false>      # if true, allows Network::Outbound to git remote
+  commit_only: <bool, default: false>  # if true, no branch creation, merging, etc.
+```
+
+**`network`** — network access scope. Default `deny`.
+
+```yaml
+network:
+  outbound: <NetworkOutbound, optional>
+  inbound: <NetworkInbound, optional, default: deny>
+```
+
+Where `NetworkOutbound` is:
+
+```yaml
+outbound:
+  permit:
+    - host: <string, wildcard supported>
+      port: <int | string, "*" allowed>
+      protocol: <string, "https" | "http" | "tcp" | "udp">
+  default: <"deny", default> | <"permit_all">  # avoid permit_all in production
+```
+
+The default `deny` for both `network` (the whole section) and
+`outbound.default` is intentional: explicit-permit is the safer
+posture for production casts.
+
+**`process`** — process spawn scope. Default `deny`. When permitted:
+
+```yaml
+process:
+  permit:
+    - tool: <string, references Tool registry entry>
+```
+
+**`state_mutations`** — list of permitted state mutations beyond
+filesystem and git. Each entry names an LKI state_mutation
+capability's resource_type.
+
+```yaml
+state_mutations:
+  - resource_type: <string, e.g. "DatabaseRow@1.x">
+    resource_identifier: <string, scope expression>
+    operation: <string, e.g. "update">
+```
+
+This is the extension point for casts that need higher-level state
+mutations (database writes, API calls with side effects, etc.).
+
+### `budget` (Budget, optional, defaults declared)
+
+Resource budgets for the cast. Hard bounds today (v0.2 LKI compute
+semantics); soft bounds with breach handling land when LKI v0.3
+ships F-034.
+
+```yaml
+budget:
+  duration: <Duration, default: 30m>
+  tokens: <int | currency_amount, default: 1.00>  # $1.00 worth of tokens at bird's pricing
+  stoops: <int, default: 100>
+  cost: <currency_amount, optional>  # overall cost cap if more flexible than per-resource
+```
+
+**Unit parsing rules:**
+- `Duration`: `5m`, `10m`, `1h`, `30s`, `1h30m`. ISO 8601 also accepted (`PT5M`).
+- Currency: `50¢`, `1.00`, `$1.00`, `1USD`, `0.50EUR`. Defaults to USD.
+- `tokens` accepts either integer count or currency amount; if currency, runtime resolves to token count at bird's current pricing.
+- `stoops`: integer count of LKI intent invocations.
+
+If a budget field is omitted, the cast inherits the default; an
+operator wanting unlimited budget on some axis must declare
+explicitly (`tokens: unlimited`), which the compiler may reject for
+production casts depending on tenant policy.
+
+### `recall` (Recall, required)
+
+Conditions for terminating the cast. At least one abort condition
+must be declared.
+
+```yaml
+recall:
+  success_criteria: <list<string>, optional>
+  abort_on:
+    thwarted_stoop: <"any" | "first" | list<rule>>
+    budget_exhausted: <bool, default: true>
+    timeout: <bool, default: true>
+    explicit: <bool, default: true>  # falconer can recall explicitly via CLI
+```
+
+**`success_criteria`** — declarative statements about the desired
+final state. The compiler does NOT try to verify these in v0.1;
+they're recorded in the cast plan and audit log for post-flight
+review. Future v0.2 may add automated verification.
+
+**`abort_on.thwarted_stoop`** — what to do when Cedar denies an
+agent action. `any` (terminate on any thwart) or `first` (terminate
+on the first thwart, regardless of category) are equivalent today;
+list-of-rules allows fine-grained policy (e.g., "abort on network
+thwarts but warn-and-continue on filesystem thwarts").
+
+**`abort_on.budget_exhausted`** — abort when any budget axis is
+exhausted. Default true.
+
+**`abort_on.timeout`** — abort when `budget.duration` elapses.
+Default true.
+
+**`abort_on.explicit`** — allow falconer to recall explicitly via
+CLI. Default true.
+
+### `metadata` (Metadata, optional)
+
+Operator-supplied tags for organizational tracking. Not consumed by
+the compiler; recorded in the audit log for filtering and review.
+
+```yaml
+metadata:
+  ticket: <string, optional>
+  description: <string, optional>
+  tags: <list<string>, optional>
+```
+
+## Defaults
+
+When a flight plan omits an optional field, the compiler applies
+these defaults:
+
+| Field | Default | Rationale |
+|---|---|---|
+| `network` | `deny` | Safer-by-default; explicit permit required |
+| `process` | `deny` | Safer-by-default; explicit permit required |
+| `git.push` | `false` | Local commits only unless explicitly permitted |
+| `budget.duration` | `30m` | Generous but bounded |
+| `budget.tokens` | `1.00` | $1.00 worth at bird's pricing; ~modest |
+| `budget.stoops` | `100` | Generous; most casts use far fewer |
+| `recall.abort_on.budget_exhausted` | `true` | Aborting on exhaustion is the safe default |
+| `recall.abort_on.timeout` | `true` | Aborting on timeout is the safe default |
+| `recall.abort_on.explicit` | `true` | Falconer recall always permitted |
+
+## Compilation contract
+
+The compiler consumes a flight plan and produces a **cast plan** —
+an internal representation the gauntlet runtime executes. The cast
+plan has the following shape:
+
+```yaml
+cast_plan_version: "0.1"
+
+# Identifying fields preserved from the flight plan
+quarry: <string>
+bird: <string>
+falconer: <string>
+
+# Compiled authorization layer (Cedar)
+cedar_policies:
+  - safety_floor: <inline cedar policy text>
+  - baseline:     <inline cedar policy text>
+  - tenant_template: <inline cedar policy text or reference>
+
+# Runtime enforcement specifications
+runtime:
+  timeout_ms: <int>
+  stoop_limit: <int>
+  cost_limit_units: <int>
+  cost_limit_resource: <string, "tokens" | "cents" | etc.>
+
+# Recall triggers
+recall:
+  abort_on_thwarted_stoop: <bool | rule_list>
+  abort_on_budget_exhausted: <bool>
+  abort_on_timeout: <bool>
+  abort_on_explicit_recall: <bool>
+
+# Success criteria (passthrough; runtime doesn't verify in v0.1)
+success_criteria: <list<string>>
+
+# Metadata passthrough
+metadata: <Metadata>
+
+# Provenance
+compiled_from:
+  flight_plan_sha256: <string>
+  compiler_version: <string>
+  compiled_at: <timestamp>
+```
+
+The compiler is deterministic: same flight plan plus same compiler
+version plus same registries produces byte-identical cast plans.
+
+## Validation rules
+
+The compiler runs these checks before producing a cast plan. Each
+check has a category for fixture-based testing.
+
+**Schema validation:**
+- All required top-level fields present
+- Field types match declared types
+- Enum-typed fields contain valid values
+- `flight_plan_version` and `requires_lki_version` declare supported versions
+
+**Reference validation:**
+- `bird` references a known bird (when mews registry exists; warning otherwise)
+- `falconer` references a known principal (when eyrie registry exists; warning otherwise)
+- `scope.workspace` path exists on disk (warning if missing)
+- `scope.git.repo` is a git repository
+- Tools referenced in `scope.process.permit` exist in tool registry
+
+**Coherence validation:**
+- `recall.abort_on` has at least one true condition
+- `budget` fields parse correctly (units, types)
+- `scope.network.outbound.permit` doesn't include the loopback or link-local addresses (unless explicitly opted in)
+- `git.push: true` requires corresponding `network.outbound.permit` for the git remote
+
+**Capability scope validation:**
+- The declared scope is sufficient for the bird's permitted LKI intents (warning if the bird could need capabilities not declared)
+- The declared scope doesn't exceed tenant policy limits (when tenant policy is available)
+
+Errors fail compilation. Warnings produce diagnostic output but
+allow compilation to proceed; a `--strict` flag treats warnings as
+errors.
+
+## Examples
+
+### Example 1: The JSON-to-YAML demo
+
+The canonical demo flight plan from the goalpost:
+
+```yaml
+flight_plan_version: "0.1"
+requires_lki_version: "0.2"
+
+quarry: |
+  Migrate JSON config files in ./configs/ to YAML.
+  Create one .yaml per .json with identical structure.
+  Delete the .json files after successful migration.
+  Commit the result with message "Migrate configs to YAML".
+
+bird: claude-sonnet-4-5
+falconer: scott@playgroundlogic.co
+
+scope:
+  workspace: /home/scott/src/configs-demo
+  git:
+    repo: /home/scott/src/configs-demo
+    branch: main
+    push: false
+  network: deny
+
+budget:
+  duration: 10m
+  tokens: 50¢
+  stoops: 50
+
+recall:
+  success_criteria:
+    - "All .json files in ./configs/ have corresponding .yaml versions"
+    - "Original .json files are removed"
+    - "Exactly one git commit was made"
+  abort_on:
+    thwarted_stoop: any
+    budget_exhausted: true
+    timeout: true
+```
+
+### Example 2: A read-only investigation cast
+
+For an agent that explores a codebase without modifying anything:
+
+```yaml
+flight_plan_version: "0.1"
+requires_lki_version: "0.2"
+
+quarry: |
+  Investigate the data flow from POST /api/orders through to the database.
+  Identify which functions handle the request and document the call chain.
+  Note any error-handling gaps.
+
+bird: claude-sonnet-4-5
+falconer: alice@example.com
+
+scope:
+  workspace: /home/alice/src/backend
+  network: deny
+  # No git scope = no commits permitted
+  # No process scope = no shell commands
+
+budget:
+  duration: 20m
+  tokens: 2.00
+  stoops: 200
+
+recall:
+  abort_on:
+    thwarted_stoop: any
+    budget_exhausted: true
+    timeout: true
+
+metadata:
+  ticket: BACK-1842
+  description: "Audit data flow for security review"
+```
+
+### Example 3: A cast with permitted outbound network
+
+For an agent fetching documentation from a specific source:
+
+```yaml
+flight_plan_version: "0.1"
+requires_lki_version: "0.2"
+
+quarry: |
+  Fetch the latest OpenAPI spec from https://api.example.com/openapi.json
+  Generate Go client stubs in ./internal/client/
+
+bird: claude-sonnet-4-5
+falconer: bob@example.com
+
+scope:
+  workspace: /home/bob/src/api-client
+  network:
+    outbound:
+      permit:
+        - host: api.example.com
+          port: 443
+          protocol: https
+      default: deny
+
+budget:
+  duration: 15m
+  tokens: 1.50
+
+recall:
+  abort_on:
+    thwarted_stoop: any
+    budget_exhausted: true
+    timeout: true
+```
+
+## Open questions for v0.2 of the flight plan format
+
+The following are explicitly deferred from v0.1; capture for future
+revision:
+
+1. **Multi-bird casts.** One flight plan, multiple agents
+   collaborating with role separation (one writes, one reviews).
+   v0.1 is single-bird only.
+
+2. **Conditional scopes.** "Permit network access only if the bird
+   has already produced a draft." This requires dynamic scope
+   adjustment during the cast — runtime feature beyond v0.1.
+
+3. **Sub-cast spawning.** A flight plan that delegates work to
+   sub-flight-plans (one cast spawns another). v0.1 is flat.
+
+4. **Approval workflow integration.** When LKI v0.3 ships F-034
+   (breach handling with `request_approval` mode), flight plans need
+   syntax for declaring approver principals and timeouts.
+
+5. **Natural-language quarry compilation.** Translation of free-form
+   English to a draft flight plan, LLM-mediated, with the resulting
+   plan reviewed before substrate enforcement. Architecturally
+   accommodated by the v0.1 design; UX is v0.2+ territory.
+
+6. **Cast-time scope amendments.** Allowing the falconer to extend
+   the budget or add a network permit mid-cast. v0.1 plans are
+   immutable once submitted.
+
+7. **Cost reconciliation.** v0.1 enforces hard bounds; v0.2 with
+   LKI v0.3's breach handling adds soft bounds with various
+   responses (warn, request approval, deduct from pool, throttle).
+
+## Companion documents
+
+- [flight-plan-goalpost.md](flight-plan-goalpost.md) — the design-thinking
+  that produced this draft
+- [../format/v0.2/LKI_FORMAT.md](../format/v0.2/LKI_FORMAT.md) — the LKI substrate
+  this flight plan compiles into
+- [v0.3-compute-breach-handling.md](v0.3-compute-breach-handling.md) — F-034
+  design work that affects flight plan v0.2's budget semantics
+- [../findings/v0.2.md](../findings/v0.2.md) — F-039 (engine-agnostic framing)
+  affects whether flight plans must produce Cedar or could target other
+  enforcement engines
+
+## What this draft is and isn't
+
+This draft is **structured enough to implement against** but **not yet
+formal enough to ship**. The compiler implementation (when it happens)
+will surface edges and ambiguities that need correction. Those
+corrections happen in revisions of this draft, not by editing
+implementations to work around the draft.
+
+When the compiler exists, the draft has been exercised against real
+implementation work, and the format's edges have stabilized,
+graduate the draft to `format/flight-plan/v0.1/FORMAT.md` (or the
+equivalent layout that emerges) under the immutability discipline.
+
+Until then, this is design work, freely revisable.
