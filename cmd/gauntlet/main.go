@@ -17,7 +17,6 @@ import (
 
 	"github.com/playgroundlogic/lki/internal/agent"
 	"github.com/playgroundlogic/lki/internal/cast"
-	"github.com/playgroundlogic/lki/internal/quill"
 )
 
 func main() {
@@ -112,47 +111,6 @@ func runCast(args []string) {
 	}
 
 	fmt.Fprintf(os.Stderr, "gauntlet: cast %s finished: %s\n", c.ID(), reason)
-}
-
-// runQuills executes the `gauntlet quills` subcommand.
-func runQuills(args []string) {
-	fs := flag.NewFlagSet("quills", flag.ExitOnError)
-	castIDFlag := fs.String("cast", "", "Cast ID to show quills for (required)")
-	quillDir := fs.String("quill-dir", ".lki/quills", "Quill log directory")
-	jsonFlag := fs.Bool("json", false, "Output raw JSONL")
-
-	fs.Usage = func() {
-		fmt.Fprintf(os.Stderr, "Usage: gauntlet quills [flags]\n\n")
-		fmt.Fprintf(os.Stderr, "Show quill entries for a cast.\n\n")
-		fmt.Fprintf(os.Stderr, "Flags:\n")
-		fs.PrintDefaults()
-	}
-
-	fs.Parse(args)
-
-	if *castIDFlag == "" {
-		fmt.Fprintln(os.Stderr, "gauntlet quills: --cast is required")
-		fs.Usage()
-		os.Exit(2)
-	}
-
-	path := fmt.Sprintf("%s/%s.jsonl", *quillDir, *castIDFlag)
-	entries, err := quill.ReadAll(path)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "gauntlet: %v\n", err)
-		os.Exit(1)
-	}
-
-	for _, e := range entries {
-		if *jsonFlag {
-			data, _ := json.Marshal(e)
-			fmt.Println(string(data))
-		} else {
-			fmt.Println(quill.SummaryLine(e))
-		}
-	}
-
-	fmt.Fprintf(os.Stderr, "gauntlet: %d quill entries for cast/%s\n", len(entries), *castIDFlag)
 }
 
 // loadScriptedAgent parses a JSON file containing a scripted agent sequence.
