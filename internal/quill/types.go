@@ -102,6 +102,7 @@ type ExecutionRecord struct {
 // ExecutionError captures failure details per Chapter 10.6.
 type ExecutionError struct {
 	Type            string `json:"type"` // "tool_invocation_failure" | "constraint_violation" | "timeout" | "unexpected"
+	Message         string `json:"message,omitempty"`
 	ExitCode        int    `json:"exit_code,omitempty"`
 	Stderr          string `json:"stderr,omitempty"`
 	StructuredReason string `json:"structured_reason,omitempty"`
