@@ -1,0 +1,221 @@
+// Package main is the reference agent for the LKI integration contract.
+//
+// lki-agent is a deliberately minimal, LLM-driven agent that consumes
+// Surface A (github.com/playgroundlogic/lki/gauntlet). It is:
+//   - The executable specification of the integration contract
+//   - The demo driver for the JSON-to-YAML (and other) casts
+//   - A real agent (calls a real LLM), not a scripted one
+//   - Permanently minimal: no middleware, no memory, no sub-agents
+//
+// Session 4: real LLM + stubbed intent execution.
+// Session 5: real intent execution via the resolver pipeline.
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+
+	"github.com/playgroundlogic/lki/gauntlet"
+	"github.com/playgroundlogic/lki/internal/cast"
+	"github.com/playgroundlogic/lki/internal/flightplan"
+)
+
+const defaultModel = "claude-sonnet-4-6"
+
+func main() {
+	planPath := flag.String("plan", "", "Path to compiled cast plan YAML (required)")
+	model := flag.String("model", defaultModel, "LLM model identifier")
+	specsDir := flag.String("specs-dir", "", "LKI specs directory (default: ./specs/cli)")
+	quillDir := flag.String("quill-dir", ".lki/quills", "Quill log directory")
+	verbose := flag.Bool("verbose", true, "Print stoop summary lines to stdout")
+
+	flag.Usage = func() {
+		fmt.Fprintf(os.Stderr, "Usage: lki-agent [flags]\n\n")
+		fmt.Fprintf(os.Stderr, "Run an LKI cast with a real LLM agent.\n")
+		fmt.Fprintf(os.Stderr, "Requires ANTHROPIC_API_KEY environment variable.\n\n")
+		fmt.Fprintf(os.Stderr, "Flags:\n")
+		flag.PrintDefaults()
+	}
+	flag.Parse()
+
+	if *planPath == "" {
+		fmt.Fprintln(os.Stderr, "lki-agent: --plan is required")
+		flag.Usage()
+		os.Exit(2)
+	}
+
+	plan, err := cast.LoadCastPlan(*planPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "lki-agent: %v\n", err)
+		os.Exit(1)
+	}
+
+	llm := NewAnthropicLLM()
+
+	summary, err := RunCast(context.Background(), plan, llm, RunConfig{
+		Model:    *model,
+		SpecsDir: *specsDir,
+		QuillDir: *quillDir,
+		Verbose:  *verbose,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "lki-agent: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Fprintf(os.Stderr, "\nlki-agent: cast %s complete\n", summary.CastID)
+	fmt.Fprintf(os.Stderr, "  recall:   %s\n", summary.RecallReason)
+	fmt.Fprintf(os.Stderr, "  stoops:   %d allowed, %d thwarted\n", summary.AllowedStoops, summary.ThwartedStoops)
+	fmt.Fprintf(os.Stderr, "  quill:    %s\n", summary.QuillPath)
+}
+
+// RunConfig configures a RunCast call.
+type RunConfig struct {
+	CastID   string // injectable for tests; empty → random
+	Model    string // LLM model; empty → defaultModel
+	SpecsDir string
+	QuillDir string
+	Verbose  bool
+}
+
+// RunCast is the testable core: starts a gauntlet session, runs the LLM loop,
+// ends the session. Accepts an LLM interface so tests can inject FakeLLM.
+func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunConfig) (gauntlet.SessionSummary, error) {
+	if cfg.Model == "" {
+		cfg.Model = defaultModel
+	}
+
+	// Start the gauntlet session (Surface A)
+	s, err := gauntlet.StartSession(gauntlet.SessionConfig{
+		Plan:     plan,
+		SpecsDir: cfg.SpecsDir,
+		QuillDir: cfg.QuillDir,
+		CastID:   cfg.CastID,
+		Verbose:  cfg.Verbose,
+	})
+	if err != nil {
+		return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: StartSession: %w", err)
+	}
+
+	// Get tool manifest and translate to LLM tool format
+	manifest := gauntlet.ToolManifest(s)
+	llmTools := make([]LLMTool, len(manifest))
+	for i, td := range manifest {
+		llmTools[i] = LLMTool{
+			Name:        td.Name,
+			Description: td.Description,
+			InputSchema: td.InputSchema,
+		}
+	}
+
+	// Run the LLM conversation loop
+	var messages []LLMMessage
+	var recallReason gauntlet.RecallReason
+
+	for {
+		// Send to LLM
+		resp, err := llm.Complete(ctx, LLMRequest{
+			System:    plan.Quarry,
+			Messages:  messages,
+			Tools:     llmTools,
+			Model:     cfg.Model,
+			MaxTokens: 4096,
+		})
+		if err != nil {
+			return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: LLM: %w", err)
+		}
+
+		// Collect assistant's content blocks
+		assistantBlocks := resp.Blocks
+		messages = append(messages, LLMMessage{Role: "assistant", Content: assistantBlocks})
+
+		// Check for tool calls in the response
+		var toolResults []LLMContent
+		recalled := false
+
+		for _, block := range assistantBlocks {
+			if block.Type != "tool_use" {
+				continue
+			}
+
+			// Submit stoop through Surface A
+			outcome, err := gauntlet.Stoop(s, block.ToolName, block.ToolInput)
+			if err != nil {
+				return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: Stoop(%s): %w", block.ToolName, err)
+			}
+
+			// Convert outcome to tool_result for the LLM
+			var resultContent string
+			if outcome.Decision == gauntlet.Allowed {
+				resultContent = formatResult(outcome.Result)
+			} else {
+				resultContent = fmt.Sprintf("[THWARTED] %s", outcome.ThwartReason)
+			}
+
+			toolResults = append(toolResults, LLMContent{
+				Type:              "tool_result",
+				ToolResultID:      block.ToolUseID,
+				ToolResultContent: resultContent,
+			})
+
+			if outcome.SessionStatus == gauntlet.Recalled {
+				recallReason = outcome.RecallReason
+				recalled = true
+				break
+			}
+		}
+
+		// Append tool results as user message
+		if len(toolResults) > 0 {
+			messages = append(messages, LLMMessage{Role: "user", Content: toolResults})
+		}
+
+		// Stop conditions
+		if recalled {
+			break
+		}
+		if resp.StopReason == "end_turn" || len(toolResults) == 0 {
+			// Agent said it's done (no tool calls) or stop_reason is end_turn
+			break
+		}
+	}
+
+	if recallReason == "" {
+		recallReason = gauntlet.RecallAgentComplete
+	}
+
+	return gauntlet.EndSession(s, recallReason)
+}
+
+// formatResult converts an intent result to a string for the LLM tool_result.
+func formatResult(result any) string {
+	if result == nil {
+		return "done"
+	}
+	switch v := result.(type) {
+	case string:
+		return v
+	case map[string]any:
+		// JSON-ish summary
+		var parts []string
+		for k, val := range v {
+			parts = append(parts, fmt.Sprintf("%s: %v", k, val))
+		}
+		return fmt.Sprintf("{%s}", joinStrings(parts, ", "))
+	default:
+		return fmt.Sprintf("%v", v)
+	}
+}
+
+func joinStrings(ss []string, sep string) string {
+	result := ""
+	for i, s := range ss {
+		if i > 0 {
+			result += sep
+		}
+		result += s
+	}
+	return result
+}

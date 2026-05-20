@@ -1,0 +1,88 @@
+# lki-agent
+
+The LKI reference agent — a minimal, LLM-driven agent that consumes Surface A.
+
+## What this is
+
+lki-agent is:
+- **The executable specification** of the LKI integration contract. An
+  implementer building an Agenkit/CrewAI/LangChain adapter reads this to
+  see exactly what conforming to Surface A looks like.
+- **The demo driver** for LKI casts. It makes the demo runnable end-to-end
+  on LKI's own dependency footprint — no framework pulled in.
+- **Permanently minimal**. No middleware, no memory hierarchy, no sub-agents,
+  no retry or circuit-breaking. If it grew those, it would stop being a good
+  reference. Its value is being the *smallest* thing that is both a real agent
+  and a contract-conforming consumer.
+
+lki-agent does NOT replace Agenkit, CrewAI, or LangChain. It is a reference
+implementation; those frameworks write thin adapters to the same Surface A
+contract that lki-agent demonstrates.
+
+## Usage
+
+```
+lki-agent --plan <castplan.yaml>
+
+Flags:
+  --plan <path>      Compiled cast plan (from flightplan-compile) [required]
+  --model <name>     Claude model (default: claude-sonnet-4-6)
+  --specs-dir <path> LKI specs directory (default: ./specs/cli)
+  --quill-dir <path> Quill log directory (default: .lki/quills)
+  --verbose          Print stoop summary lines (default: true)
+
+Environment:
+  ANTHROPIC_API_KEY  Required for real API calls
+```
+
+## Quick demo
+
+```bash
+# 1. Compile a flight plan
+flightplan-compile --output /tmp/demo.cast.yaml cmd/flightplan-compile/testdata/example1_json_to_yaml.yaml
+
+# 2. Run the agent
+ANTHROPIC_API_KEY=sk-ant-... lki-agent --plan /tmp/demo.cast.yaml
+```
+
+## What happens
+
+1. Loads the cast plan and starts a gauntlet session (Surface A: `StartSession`)
+2. Gets the tool manifest (`ToolManifest`) and translates to Anthropic tool format
+3. Sends the quarry + tools to Claude
+4. For each tool call Claude makes: calls `Stoop`, returns the result (or thwart)
+5. When Claude says it's done or the session is recalled: `EndSession`
+6. Prints summary; quill log at `.lki/quills/<cast-id>.jsonl`
+
+## Session 4 state
+
+Intent execution is still **stubbed** (canned results, no real commands).
+The agent + policy + audit loop is real; the file operations are not.
+Session 5 makes execution real via the resolver pipeline.
+
+## The LLM seam
+
+The `LLM` interface in `llm.go` is why lki-agent is testable without API keys:
+
+```go
+type LLM interface {
+    Complete(ctx, LLMRequest) (LLMResponse, error)
+}
+```
+
+- `AnthropicLLM` calls the real API (used in production)
+- `FakeLLM` returns scripted responses (used in tests)
+
+The same seam that makes lki-agent testable shows framework adapter authors
+how to build their own: the LLM is a pluggable detail, not a hard dependency.
+
+## Surface A conformance
+
+lki-agent exercises all four Surface A operations:
+
+| Operation | Where |
+|---|---|
+| `StartSession` | `RunCast`, line ~50 |
+| `ToolManifest` | `RunCast`, translated to Anthropic tools |
+| `Stoop` | Per tool_use block in the LLM loop |
+| `EndSession` | After the loop exits |

@@ -24,6 +24,8 @@ project. Read it first; it tells you what to read next.
 | Implement `lki-validate` | [cmd/lki-validate/README.md](cmd/lki-validate/README.md) and the full format spec |
 | Implement `lki-migrate` | [cmd/lki-migrate/README.md](cmd/lki-migrate/README.md) and [migrations/v0.1-to-v0.2.md](migrations/v0.1-to-v0.2.md) |
 | Work on flight plan compiler | [design/flight-plan-format-draft.md](design/flight-plan-format-draft.md) (the structured spec) and [design/flight-plan-goalpost.md](design/flight-plan-goalpost.md) (the design-thinking) |
+| Work on the gauntlet / Surface A | [design/agent-integration-contract-draft.md](design/agent-integration-contract-draft.md) and [gauntlet/gauntlet.go](gauntlet/gauntlet.go) |
+| Work on the reference agent | [cmd/lki-agent/README.md](cmd/lki-agent/README.md); see the LLM seam (llm.go) and RunCast (main.go) |
 | Understand falconry vocabulary | See "Vocabulary" section below |
 
 ## Project identity
@@ -224,14 +226,40 @@ not restraints on a manipulator. This inverts the OpenHands/OpenClaw
 defensive framing. Demo target: "a real OpenClaw that just can't
 wreck your filesystem or blithely give out your SSN."
 
+## Integration architecture
+
+LKI is the substrate in the middle — between policy engines below and agent
+frameworks above. It depends on neither.
+
+**Integration contract (Surface A):** the `gauntlet` package exposes four
+operations (`StartSession / ToolManifest / Stoop / EndSession`). Any agent
+framework calls these to get policy enforcement + audit. The LKI module
+ships no framework integration — framework adapters live in the framework's
+own repository and import LKI, not the other way around.
+
+**Integration tiers:**
+- **Tier 1 (deep):** Framework-native components (LKIAgent + CedarMiddleware in
+  the agenkit repo). Routes all agent behavior through LKI, not just tool calls.
+- **Tier 2 (interceptor):** Thin adapter replacing framework tools with LKI-backed
+  tools that call `Stoop`. Suitable for any Go-based framework.
+- **Tier 3 (MCP):** LKI gauntlet exposed as an MCP server. Zero-adapter for any
+  MCP-capable framework. Guard mode is the clean fit.
+
+See [design/agent-integration-contract-draft.md](design/agent-integration-contract-draft.md) for the full contract specification.
+
+**Reference agent:** `cmd/lki-agent` is the minimal reference agent — the
+executable specification of what conforming to Surface A looks like. It is
+permanently minimal (no middleware, no memory); framework adapters read it to
+understand the contract and build their own.
+
 ## Companion projects
 
 LKI lives in an ecosystem of related Playground Logic projects:
 
-- **agenkit** ([github.com/playgroundlogic/agenkit](https://github.com/playgroundlogic/agenkit)) — the agent runtime that will consume LKI specs. LKIAgent + CedarMiddleware are the planned integration points.
+- **agenkit** ([github.com/playgroundlogic/agenkit](https://github.com/playgroundlogic/agenkit)) — the agent runtime. LKIAgent + CedarMiddleware are the Tier 1 integration; built in the agenkit repo targeting the Surface A contract.
 - **attest** ([github.com/provabl/attest](https://github.com/provabl/attest)) — compliance compiler with Cedar runtime enforcement. Shares architectural DNA with LKI (Cedar projection patterns, policy templates).
-- **queryabl** ([github.com/playgroundlogic/queryabl](https://github.com/playgroundlogic/queryabl)) — coordinate-native data platform. LKI's audit logs are natural input to Queryabl's substrate; gap not yet bridged.
-- **endless** — temporal/episodic memory for agents. LKI provides single-invocation records; endless provides cross-time persistence.
+- **queryabl** ([github.com/playgroundlogic/queryabl](https://github.com/playgroundlogic/queryabl)) — coordinate-native data platform. LKI's quill log is natural input; gap not yet bridged.
+- **endless** — temporal/episodic memory for agents. LKI provides single-invocation quills; endless provides cross-time persistence.
 
 Cross-project conventions: Apache 2.0, Go-first for runtime, YAML for
 specs, semver everywhere, immutability discipline for versioned artifacts.
