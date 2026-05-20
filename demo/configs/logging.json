@@ -1,0 +1,9 @@
+{
+  "level": "info",
+  "format": "json",
+  "output": "stdout",
+  "sampling": {
+    "initial": 100,
+    "thereafter": 10
+  }
+}

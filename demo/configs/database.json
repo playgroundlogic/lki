@@ -1,0 +1,7 @@
+{
+  "host": "db.internal.example.com",
+  "port": 5432,
+  "name": "appdb",
+  "pool_size": 10,
+  "ssl": true
+}
