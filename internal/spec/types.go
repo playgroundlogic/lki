@@ -90,9 +90,9 @@ type Capability struct {
 	Compute       []ComputeCapability       `yaml:"compute,omitempty"`
 }
 
-// capabilityBase holds fields common to all capability categories.
+// CapabilityBase holds fields common to all capability categories.
 // Embedded into the concrete capability types via yaml inline tag.
-type capabilityBase struct {
+type CapabilityBase struct {
 	Purpose     string `yaml:"purpose"`               // "user_facing" | "implementation_detail" | "policy_required"
 	Description string `yaml:"description,omitempty"`
 	RequiredIf  string `yaml:"required_if,omitempty"` // optional expression
@@ -100,7 +100,7 @@ type capabilityBase struct {
 
 // NetworkCapability declares an outbound or inbound network access.
 type NetworkCapability struct {
-	capabilityBase `yaml:",inline"`
+	CapabilityBase `yaml:",inline"`
 	Direction      string `yaml:"direction"` // "outbound" | "inbound"
 	Host           string `yaml:"host"`      // interpolation producing host
 	Port           string `yaml:"port"`      // interpolation producing port (string in YAML; resolves to int)
@@ -111,7 +111,7 @@ type NetworkCapability struct {
 // Paths and Recursive use `any` because they may be either literal
 // YAML values OR interpolation strings; downstream type-switches at use.
 type FilesystemCapability struct {
-	capabilityBase  `yaml:",inline"`
+	CapabilityBase `yaml:",inline"`
 	Operation       string           `yaml:"operation"` // "read" | "write" | "delete" | "execute"
 	Paths           any              `yaml:"paths"`
 	Recursive       any              `yaml:"recursive,omitempty"`       // bool literal or "{interpolation}"
@@ -130,7 +130,7 @@ type RecursionSafety struct {
 
 // ProcessCapability declares process spawn, signal, or kill.
 type ProcessCapability struct {
-	capabilityBase `yaml:",inline"`
+	CapabilityBase `yaml:",inline"`
 	Operation      string `yaml:"operation"` // "spawn" | "signal" | "kill"
 	Target         string `yaml:"target"`    // tool name; must be in Tool registry
 	UIDRequired    string `yaml:"uid_required,omitempty"`
@@ -139,7 +139,7 @@ type ProcessCapability struct {
 // StateMutationCapability declares a higher-level state mutation with
 // the three-axis semantics from Chapter 7.5.
 type StateMutationCapability struct {
-	capabilityBase     `yaml:",inline"`
+	CapabilityBase `yaml:",inline"`
 	Operation          string `yaml:"operation"`
 	ResourceType       string `yaml:"resource_type"`       // e.g. "GitRepository@1.x"
 	ResourceIdentifier string `yaml:"resource_identifier"` // interpolation
@@ -150,7 +150,7 @@ type StateMutationCapability struct {
 
 // AccessGrantCapability declares capability grants such as mode bits.
 type AccessGrantCapability struct {
-	capabilityBase    `yaml:",inline"`
+	CapabilityBase `yaml:",inline"`
 	Operation         string `yaml:"operation"` // "set_mode" | "set_owner" | "grant_capability" | "revoke_capability"
 	Resource          string `yaml:"resource"`
 	GrantedCapability string `yaml:"granted_capability"`
@@ -159,7 +159,7 @@ type AccessGrantCapability struct {
 // ComputeCapability declares bounded compute resource consumption.
 // Uses the resource-based model from Chapter 7.7 (v0.2 revision).
 type ComputeCapability struct {
-	capabilityBase `yaml:",inline"`
+	CapabilityBase `yaml:",inline"`
 	Resource       string `yaml:"resource"` // "time" | "memory" | "tokens" | "api_calls" | etc.
 	Bound          any    `yaml:"bound"`
 	CostModel      string `yaml:"cost_model,omitempty"`
