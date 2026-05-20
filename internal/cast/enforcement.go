@@ -333,29 +333,67 @@ func filesystemAction(operation string) string {
 	}
 }
 
-// resolveInterp resolves a simple {param_name} interpolation from toolInput.
-// Returns the raw string if no interpolation is found.
+// resolveInterp resolves {param_name} interpolations in a string from toolInput.
+// Handles whole-string interpolations like "{path}" and partial ones like "{repo}/.git".
 func resolveInterp(s string, input map[string]any) string {
 	if !strings.Contains(s, "{") {
 		return s
 	}
-	// Handle {param_name} and {param_name.attribute}
-	if strings.HasPrefix(s, "{") && strings.HasSuffix(s, "}") {
-		inner := s[1 : len(s)-1]
-		// Strip attribute suffix: "url.host" → param="url"
-		param := inner
+	// Replace all {param} and {param.attr} occurrences in the string
+	result := s
+	for {
+		start := strings.Index(result, "{")
+		if start < 0 {
+			break
+		}
+		end := strings.Index(result[start:], "}")
+		if end < 0 {
+			break
+		}
+		end += start
+		inner := result[start+1 : end]
+
+		var replacement string
 		if dot := strings.Index(inner, "."); dot > 0 {
-			param = inner[:dot]
+			param := inner[:dot]
 			attr := inner[dot+1:]
 			if v, ok := input[param]; ok {
-				return extractAttr(fmt.Sprintf("%v", v), attr)
+				replacement = extractAttr(fmt.Sprintf("%v", v), attr)
+			} else {
+				// Can't resolve — leave as-is and stop
+				break
+			}
+		} else {
+			if v, ok := input[inner]; ok {
+				// For list values in mid-string context, take first element
+				replacement = firstStringValue(v)
+			} else {
+				break
 			}
 		}
-		if v, ok := input[param]; ok {
-			return fmt.Sprintf("%v", v)
+		result = result[:start] + replacement + result[end+1:]
+	}
+	return result
+}
+
+// firstStringValue returns the first string element of a value that may be
+// a string, []string, or []any.
+func firstStringValue(v any) string {
+	switch val := v.(type) {
+	case string:
+		return val
+	case []string:
+		if len(val) > 0 {
+			return val[0]
+		}
+	case []any:
+		if len(val) > 0 {
+			if s, ok := val[0].(string); ok {
+				return s
+			}
 		}
 	}
-	return s
+	return fmt.Sprintf("%v", v)
 }
 
 // extractAttr tries to pull a URL attribute (host, port, scheme) from a URL string.
@@ -402,16 +440,36 @@ func extractAttr(urlStr, attr string) string {
 }
 
 // resolveFilePaths returns the concrete file paths from a capability's paths field.
+// Handles: literal string, "{param}" interpolation that may resolve to a list,
+// list of strings (each possibly with interpolation).
 func resolveFilePaths(pathsField any, input map[string]any) []string {
 	if pathsField == nil {
 		return nil
 	}
 	switch v := pathsField.(type) {
 	case string:
+		// May be "{paths}" where paths is a list param
+		if strings.Contains(v, "{") {
+			// Extract param name
+			inner := v
+			if strings.HasPrefix(inner, "{") && strings.HasSuffix(inner, "}") {
+				inner = inner[1 : len(inner)-1]
+				// Handle attribute access: strip .attr
+				if dot := strings.Index(inner, "."); dot > 0 {
+					inner = inner[:dot]
+				}
+				// Look up in input — may be []string, []any, or string
+				if val, ok := input[inner]; ok {
+					return toStringSlice(val)
+				}
+			}
+		}
+		// Plain string or unresolvable interpolation
 		resolved := resolveInterp(v, input)
-		if resolved != "" {
+		if resolved != "" && !strings.HasPrefix(resolved, "[") {
 			return []string{resolved}
 		}
+		return nil
 	case []any:
 		var result []string
 		for _, item := range v {
@@ -423,6 +481,29 @@ func resolveFilePaths(pathsField any, input map[string]any) []string {
 			}
 		}
 		return result
+	case []string:
+		return v
+	}
+	return nil
+}
+
+// toStringSlice converts various slice/string types to []string.
+func toStringSlice(v any) []string {
+	switch val := v.(type) {
+	case []string:
+		return val
+	case []any:
+		result := make([]string, 0, len(val))
+		for _, item := range val {
+			if s, ok := item.(string); ok {
+				result = append(result, s)
+			}
+		}
+		return result
+	case string:
+		if val != "" {
+			return []string{val}
+		}
 	}
 	return nil
 }
