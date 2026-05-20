@@ -173,80 +173,60 @@ type Metadata struct {
 // the gauntlet runtime eventually consumes.
 // design/flight-plan-format-draft.md §compilation-contract
 type CastPlan struct {
-	CastPlanVersion string `yaml:"cast_plan_version"`
+	CastPlanVersion string `yaml:"cast_plan_version" json:"cast_plan_version"`
 
-	// Identity preserved from the flight plan
-	Quarry   string `yaml:"quarry"`
-	Bird     string `yaml:"bird"`
-	Falconer string `yaml:"falconer"`
+	Quarry   string `yaml:"quarry"   json:"quarry"`
+	Bird     string `yaml:"bird"     json:"bird"`
+	Falconer string `yaml:"falconer" json:"falconer"`
 
-	// Authorization layer
-	CedarPolicies CedarPolicies `yaml:"cedar_policies"`
+	CedarPolicies CedarPolicies `yaml:"cedar_policies" json:"cedar_policies"`
+	Runtime       RuntimeSpec   `yaml:"runtime"        json:"runtime"`
+	Recall        CastRecall    `yaml:"recall"         json:"recall"`
 
-	// Runtime enforcement
-	Runtime RuntimeSpec `yaml:"runtime"`
-
-	// Recall triggers (derived)
-	Recall CastRecall `yaml:"recall"`
-
-	// Success criteria (passthrough)
-	SuccessCriteria []string `yaml:"success_criteria,omitempty"`
-
-	// Metadata passthrough
-	Metadata *Metadata `yaml:"metadata,omitempty"`
-
-	// Provenance
-	CompiledFrom CompiledFrom `yaml:"compiled_from"`
+	SuccessCriteria []string  `yaml:"success_criteria,omitempty" json:"success_criteria,omitempty"`
+	Metadata        *Metadata `yaml:"metadata,omitempty"         json:"metadata,omitempty"`
+	CompiledFrom    CompiledFrom `yaml:"compiled_from"            json:"compiled_from"`
 
 	// Intent inclusion audit (added by compiler; not in draft format — see
 	// findings/v0.2.md F-046 for the rationale)
-	AllowedIntents []IntentRecord `yaml:"allowed_intents,omitempty"`
-	OmittedIntents []IntentRecord `yaml:"omitted_intents,omitempty"`
+	AllowedIntents []IntentRecord `yaml:"allowed_intents,omitempty" json:"allowed_intents,omitempty"`
+	OmittedIntents []IntentRecord `yaml:"omitted_intents,omitempty" json:"omitted_intents,omitempty"`
 }
 
 // CedarPolicies holds all Cedar policy text for the cast.
 type CedarPolicies struct {
-	// SafetyFloor is always emitted: forbids from anti-patterns across all
-	// included intents, merged and deduplicated.
-	SafetyFloor string `yaml:"safety_floor"`
-
-	// Baselines is one entry per included intent, keyed by intent name.
-	// Each value is the permit Cedar text for that intent's capabilities
-	// (from cedar-from-lki projection, modulated by tenant template).
-	Baselines map[string]string `yaml:"baselines,omitempty"`
-
-	// TenantTemplate is flight-plan-derived Cedar restrictions:
-	// workspace path bounds, token budget bounds, network host allowlists.
-	TenantTemplate string `yaml:"tenant_template"`
+	SafetyFloor    string            `yaml:"safety_floor"          json:"safety_floor"`
+	Baselines      map[string]string `yaml:"baselines,omitempty"   json:"baselines,omitempty"`
+	TenantTemplate string            `yaml:"tenant_template"       json:"tenant_template"`
 }
 
 // RuntimeSpec holds the runtime enforcement parameters.
 type RuntimeSpec struct {
-	TimeoutMS         int64  `yaml:"timeout_ms"`
-	StoopLimit        int    `yaml:"stoop_limit"`
-	CostLimitUnits    int64  `yaml:"cost_limit_units"`
-	CostLimitResource string `yaml:"cost_limit_resource"` // "tokens" | "cents"
+	TimeoutMS         int64  `yaml:"timeout_ms"          json:"timeout_ms"`
+	StoopLimit        int    `yaml:"stoop_limit"         json:"stoop_limit"`
+	CostLimitUnits    int64  `yaml:"cost_limit_units"    json:"cost_limit_units"`
+	CostLimitResource string `yaml:"cost_limit_resource" json:"cost_limit_resource"`
 }
 
 // CastRecall holds the recall triggers in the cast plan.
 type CastRecall struct {
-	AbortOnThwartedStoop  interface{} `yaml:"abort_on_thwarted_stoop"` // bool or string
-	AbortOnBudgetExhausted bool       `yaml:"abort_on_budget_exhausted"`
-	AbortOnTimeout         bool       `yaml:"abort_on_timeout"`
-	AbortOnExplicitRecall  bool       `yaml:"abort_on_explicit_recall"`
+	AbortOnThwartedStoop   interface{} `yaml:"abort_on_thwarted_stoop"   json:"abort_on_thwarted_stoop"`
+	AbortOnBudgetExhausted bool        `yaml:"abort_on_budget_exhausted" json:"abort_on_budget_exhausted"`
+	AbortOnTimeout         bool        `yaml:"abort_on_timeout"          json:"abort_on_timeout"`
+	AbortOnExplicitRecall  bool        `yaml:"abort_on_explicit_recall"  json:"abort_on_explicit_recall"`
 }
 
 // CompiledFrom records the provenance of the cast plan.
 type CompiledFrom struct {
-	FlightPlanSHA256 string `yaml:"flight_plan_sha256"`
-	CompilerVersion  string `yaml:"compiler_version"`
-	CompiledAt       string `yaml:"compiled_at"` // RFC3339
+	FlightPlanSHA256 string `yaml:"flight_plan_sha256" json:"flight_plan_sha256"`
+	CompilerVersion  string `yaml:"compiler_version"   json:"compiler_version"`
+	CompiledAt       string `yaml:"compiled_at"        json:"compiled_at"`
 }
 
 // IntentRecord is one entry in allowed_intents or omitted_intents.
 type IntentRecord struct {
-	Intent        string `yaml:"intent"`
-	IntentVersion string `yaml:"intent_version"`
-	ReasonIncluded string `yaml:"reason_included,omitempty"` // for allowed
-	ReasonOmitted  string `yaml:"reason_omitted,omitempty"`  // for omitted
+	Intent         string `yaml:"intent"                   json:"intent"`
+	IntentVersion  string `yaml:"intent_version"           json:"intent_version"`
+	ReasonIncluded string `yaml:"reason_included,omitempty" json:"reason_included,omitempty"`
+	ReasonOmitted  string `yaml:"reason_omitted,omitempty"  json:"reason_omitted,omitempty"`
 }
