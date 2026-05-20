@@ -26,6 +26,8 @@ project. Read it first; it tells you what to read next.
 | Work on flight plan compiler | [design/flight-plan-format-draft.md](design/flight-plan-format-draft.md) (the structured spec) and [design/flight-plan-goalpost.md](design/flight-plan-goalpost.md) (the design-thinking) |
 | Work on the gauntlet / Surface A | [design/agent-integration-contract-draft.md](design/agent-integration-contract-draft.md) and [gauntlet/gauntlet.go](gauntlet/gauntlet.go) |
 | Work on the reference agent | [cmd/lki-agent/README.md](cmd/lki-agent/README.md); see the LLM seam (llm.go) and RunCast (main.go) |
+| Run the demo end-to-end | [demo/README.md](demo/README.md) — start here for the full walkthrough |
+| Inspect a quill log | `gauntlet quills --cast <id>` or `--verbose` for full Chapter 10 fields |
 | Understand falconry vocabulary | See "Vocabulary" section below |
 
 ## Project identity
