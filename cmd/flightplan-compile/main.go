@@ -1,0 +1,129 @@
+// Package main is the entrypoint for flightplan-compile.
+//
+// flightplan-compile translates a flight plan YAML file into a cast plan
+// that the gauntlet runtime can execute. It is a pure transformation:
+// no external services, no Cedar evaluation, no agent invocation.
+//
+// The flight plan format is specified in design/flight-plan-format-draft.md.
+// The cast plan format is specified in the "Compilation contract" section
+// of that document.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/playgroundlogic/lki/internal/flightplan"
+)
+
+// Version is set at build time via -ldflags.
+var Version = "dev"
+
+func main() {
+	fs := flag.NewFlagSet("flightplan-compile", flag.ExitOnError)
+	specsDir := fs.String("specs-dir", "", "LKI specs directory (default: ./specs/cli)")
+	output := fs.String("output", "", "Output file (default: stdout)")
+	format := fs.String("format", "yaml", "Output format: yaml or json")
+	strict := fs.Bool("strict", false, "Treat warnings as errors")
+	version := fs.Bool("version", false, "Print version and exit")
+
+	fs.Usage = func() {
+		fmt.Fprintf(os.Stderr, "Usage: flightplan-compile [flags] <flight-plan.yaml>\n\n")
+		fmt.Fprintf(os.Stderr, "Compiles an LKI flight plan to a cast plan.\n\n")
+		fmt.Fprintf(os.Stderr, "Flags:\n")
+		fs.PrintDefaults()
+	}
+
+	if err := fs.Parse(os.Args[1:]); err != nil {
+		os.Exit(2)
+	}
+
+	if *version {
+		fmt.Println("flightplan-compile", Version)
+		return
+	}
+
+	args := fs.Args()
+	if len(args) == 0 {
+		fs.Usage()
+		os.Exit(2)
+	}
+	if len(args) > 1 {
+		fmt.Fprintln(os.Stderr, "flightplan-compile: only one flight plan file accepted")
+		os.Exit(2)
+	}
+
+	planPath := args[0]
+
+	// Resolve specs directory
+	sd := *specsDir
+	if sd == "" {
+		// Default: look for specs/cli/ relative to CWD
+		cwd, err := os.Getwd()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "flightplan-compile: getwd: %v\n", err)
+			os.Exit(1)
+		}
+		sd = filepath.Join(cwd, "specs", "cli")
+	}
+
+	// Parse flight plan
+	fp, err := flightplan.LoadFile(planPath)
+	if err != nil {
+		if errors.Is(err, flightplan.ErrUnsupportedFlightPlanVersion) {
+			fmt.Fprintf(os.Stderr, "flightplan-compile: unsupported flight plan version: %v\n", err)
+		} else {
+			fmt.Fprintf(os.Stderr, "flightplan-compile: %v\n", err)
+		}
+		os.Exit(1)
+	}
+
+	// Compile
+	cfg := flightplan.CompileConfig{
+		SpecsDir:        sd,
+		CompilerVersion: Version,
+		Strict:          *strict,
+	}
+
+	plan, err := flightplan.Compile(fp, cfg)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "flightplan-compile: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Emit
+	var emitFmt flightplan.EmitFormat
+	switch *format {
+	case "json":
+		emitFmt = flightplan.EmitJSON
+	case "yaml", "":
+		emitFmt = flightplan.EmitYAML
+	default:
+		fmt.Fprintf(os.Stderr, "flightplan-compile: unknown format %q (use yaml or json)\n", *format)
+		os.Exit(2)
+	}
+
+	data, err := flightplan.EmitCastPlan(plan, emitFmt)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "flightplan-compile: emit: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Write output
+	if *output == "" || *output == "-" {
+		_, err = os.Stdout.Write(data)
+	} else {
+		err = os.WriteFile(*output, data, 0644)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "flightplan-compile: write output: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Summary to stderr (matches cedar-from-lki style)
+	fmt.Fprintf(os.Stderr, "flightplan-compile: %d intent(s) allowed, %d omitted\n",
+		len(plan.AllowedIntents), len(plan.OmittedIntents))
+}

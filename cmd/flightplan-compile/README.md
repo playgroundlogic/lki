@@ -1,0 +1,92 @@
+# flightplan-compile
+
+Compile an LKI flight plan to a cast plan.
+
+## What this tool does
+
+Given a flight plan YAML file (conforming to the v0.1 flight plan format
+in `design/flight-plan-format-draft.md`) and a directory of LKI v0.2 specs,
+produce a **cast plan** — the internal structure the gauntlet runtime
+eventually executes.
+
+The compiler:
+1. Parses and validates the flight plan
+2. Loads all v0.2 specs from the specs directory
+3. Matches each spec's capability requirements against the flight plan's scope
+4. Projects Cedar policies for included specs (reusing `cedar-from-lki` logic)
+5. Builds a flight-plan-derived tenant template (workspace bounds, network
+   allowlists, git branch restriction)
+6. Assembles and emits the cast plan
+
+The output is deterministic: same flight plan + same specs + same compiler
+version produces byte-identical cast plans (modulo `compiled_at` timestamp).
+
+## Usage
+
+```
+flightplan-compile [flags] <flight-plan.yaml>
+
+Flags:
+  --specs-dir=<path>   LKI specs directory (default: ./specs/cli)
+  --output=<path>      Output file (default: stdout)
+  --format=yaml|json   Output format (default: yaml)
+  --strict             Treat warnings as errors
+  --version            Print compiler version and exit
+```
+
+## Output: cast plan
+
+The cast plan YAML has these top-level sections:
+
+```yaml
+cast_plan_version: "0.1"
+quarry: ...         # preserved from flight plan
+bird: ...
+falconer: ...
+
+cedar_policies:
+  safety_floor: ...         # always emitted
+  baselines:                # per included intent
+    read_file: ...
+    write_file: ...
+  tenant_template: ...      # flight-plan-derived restrictions
+
+runtime:
+  timeout_ms: 600000
+  stoop_limit: 50
+  cost_limit_units: 50
+  cost_limit_resource: cents
+
+recall:
+  abort_on_thwarted_stoop: any
+  abort_on_budget_exhausted: true
+  abort_on_timeout: true
+  abort_on_explicit_recall: true
+
+allowed_intents:
+  - intent: commit_changes
+    intent_version: "2.0.0"
+    reason_included: capability_satisfied_by_scope
+
+omitted_intents:
+  - intent: fetch_url
+    intent_version: "2.0.0"
+    reason_omitted: "network outbound not permitted ..."
+
+compiled_from:
+  flight_plan_sha256: ...
+  compiler_version: ...
+  compiled_at: ...
+```
+
+## Exit codes
+
+| Code | Meaning |
+|------|---------|
+| 0    | Success |
+| 1    | Validation errors or parse failure |
+| 2    | Usage error (bad flags) |
+
+## Status
+
+Implemented. See `internal/flightplan/` for the core logic.
