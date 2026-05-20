@@ -29,7 +29,7 @@ func BuildCommand(s *spec.Spec, impl *spec.Implementation, params map[string]any
 	if err != nil {
 		return nil, fmt.Errorf("interpolate: %w", err)
 	}
-	cmdStr = strings.TrimSpace(cmdStr)
+	cmdStr = normalizeCommand(cmdStr)
 
 	// Determine working directory
 	workDir := workspaceDir
@@ -94,3 +94,29 @@ func buildEnv(workDir string) []string {
 	return env
 }
 
+
+// normalizeCommand trims whitespace and collapses newlines + leading spaces
+// within a command string. Templates sometimes span multiple lines for
+// readability; the resolver needs them on one line for shell execution.
+// Preserves shell metacharacters (&&, |, etc.) which must stay intact.
+func normalizeCommand(cmd string) string {
+	// Split by newlines, trim each line, and rejoin with space
+	// This handles templates like:
+	//   git commit {flags}
+	//              --message {msg}
+	// → "git commit {flags} --message {msg}"
+	var parts []string
+	for _, line := range strings.Split(cmd, "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" {
+			parts = append(parts, line)
+		}
+	}
+	// Rejoin, but be careful with && and || — keep them on the same line
+	result := strings.Join(parts, " ")
+	// Collapse multiple consecutive spaces
+	for strings.Contains(result, "  ") {
+		result = strings.ReplaceAll(result, "  ", " ")
+	}
+	return strings.TrimSpace(result)
+}

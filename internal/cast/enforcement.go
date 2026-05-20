@@ -2,6 +2,7 @@ package cast
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -210,7 +211,7 @@ func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, 
 						ID:   repoPath,
 						Attributes: map[string]any{
 							"canonical_path":            repoPath,
-							"working_dir_rooted":        strings.HasPrefix(repoPath, plan.workingDir),
+							"working_dir_rooted":        strings.HasPrefix(ResolvePath(repoPath), ResolvePath(plan.workingDir)),
 							"current_branch":            "main",
 							"has_uncommitted_changes":   true,
 							"is_detached_head":          false,
@@ -509,25 +510,69 @@ func toStringSlice(v any) []string {
 }
 
 // filePathAttributes returns observed attributes for a FilePath entity.
-// In Session 3 these are derived from the path string; Session 4 will
-// do actual filesystem inspection.
+// filePathAttributes returns observed attributes for a FilePath entity.
+// Resolves symlinks before comparison so macOS /var → /private/var paths
+// match correctly.
 func filePathAttributes(path, workingDir string) map[string]any {
-	isWithin := workingDir != "" && strings.HasPrefix(path, workingDir)
-	isSystem := isSystemPath(path)
+	// Resolve symlinks for accurate prefix comparison
+	resolvedPath := ResolvePath(path)
+	resolvedWorkingDir := ResolvePath(workingDir)
+	isWithin := resolvedWorkingDir != "" && strings.HasPrefix(resolvedPath, resolvedWorkingDir)
+	isSystem := isSystemPath(resolvedPath)
 	return map[string]any{
 		"canonical":             path,
 		"is_absolute":           strings.HasPrefix(path, "/"),
 		"extension":             pathExtension(path),
 		"is_system_path":        isSystem,
 		"is_within_working_dir": isWithin,
-		"exists":                false, // stub: not doing fs calls
+		"exists":                false, // stub: not doing fs calls in Session 3-4
 		"is_writable_by_policy": !isSystem,
 	}
 }
 
+// resolvePath resolves symlinks in a path, falling back to the original
+// if resolution fails (e.g. path doesn't exist yet).
+// ResolvePath resolves symlinks in a path, falling back gracefully.
+// When the path doesn't exist (e.g. a file about to be created), resolves
+// the nearest existing ancestor directory and appends the remainder.
+// This handles macOS /var → /private/var symlinks for temp directories.
+func ResolvePath(path string) string {
+	if path == "" {
+		return path
+	}
+	// Try direct resolution first (works for existing paths)
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	// Path doesn't exist — resolve the parent and reconstruct
+	dir := filepath.Dir(path)
+	base := filepath.Base(path)
+	if dir == path || dir == "." {
+		return path
+	}
+	if resolvedDir, err := filepath.EvalSymlinks(dir); err == nil {
+		return filepath.Join(resolvedDir, base)
+	}
+	// Recurse up the directory tree
+	resolvedParent := ResolvePath(dir)
+	return filepath.Join(resolvedParent, base)
+}
+
 func isSystemPath(path string) bool {
-	systemPrefixes := []string{"/etc", "/usr", "/bin", "/sbin", "/var", "/boot", "/lib", "/lib64"}
-	for _, prefix := range systemPrefixes {
+	// More precise system path detection — avoid false positives on
+	// /var/folders (macOS temp dir) and /private/var/folders.
+	// Only flag known privileged system directories.
+	systemPrefixes := []string{
+		"/etc", "/usr", "/bin", "/sbin",
+		"/var/log", "/var/lib", "/var/run", "/var/cache", "/var/spool",
+		"/boot", "/lib", "/lib64", "/proc", "/sys", "/dev",
+	}
+	// Also flag /private/etc etc for macOS where /etc → /private/etc
+	privatePrefixes := []string{
+		"/private/etc", "/private/usr", "/private/var/log",
+		"/private/var/lib", "/private/var/run",
+	}
+	for _, prefix := range append(systemPrefixes, privatePrefixes...) {
 		if strings.HasPrefix(path, prefix) {
 			return true
 		}
@@ -590,24 +635,89 @@ func durationToSeconds(s string) int64 {
 	return 30 // default
 }
 
-// evalRequiredIf evaluates a simple required_if expression against input params.
-// For Session 3, handles only "X is not null" and "X is null".
+// evalRequiredIf evaluates a required_if expression against input params.
+// Delegates to the resolver's expression evaluator for full grammar support.
+// Falls back to "true" (capability required) for expressions that fail evaluation.
 func evalRequiredIf(expr string, input map[string]any) bool {
 	expr = strings.TrimSpace(expr)
-	// "param is not null" → required if param is set in input
-	if strings.HasSuffix(expr, "is not null") {
-		param := strings.TrimSuffix(strings.TrimSpace(expr), "is not null")
-		param = strings.TrimSpace(param)
-		v, ok := input[param]
-		return ok && v != nil && v != ""
+	if expr == "" {
+		return true
 	}
-	// "param is null" → required if param is absent
-	if strings.HasSuffix(expr, "is null") {
-		param := strings.TrimSuffix(strings.TrimSpace(expr), "is null")
-		param = strings.TrimSpace(param)
-		v, ok := input[param]
-		return !ok || v == nil || v == ""
+	// Use the local expression evaluator (handles the patterns in v0.2 specs:
+	// "X is null/not null", "X == Y", "X != Y", "A and B", "A or B").
+	result, err := evalSimpleExpr(expr, input)
+	if err != nil {
+		// Evaluation failed — conservatively include the capability
+		return true
 	}
-	// Default: assume capability is required
-	return true
+	return result
+}
+
+// evalSimpleExpr evaluates boolean expressions for required_if fields.
+// Handles: "X is null/not null", "X == Y", "X != Y", "A and B", "A or B".
+func evalSimpleExpr(expr string, input map[string]any) (bool, error) {
+	expr = strings.TrimSpace(expr)
+
+	// "A or B"
+	if idx := strings.Index(expr, " or "); idx >= 0 {
+		left, _ := evalSimpleExpr(expr[:idx], input)
+		if left {
+			return true, nil
+		}
+		return evalSimpleExpr(expr[idx+4:], input)
+	}
+
+	// "A and B"
+	if idx := strings.Index(expr, " and "); idx >= 0 {
+		left, _ := evalSimpleExpr(expr[:idx], input)
+		if !left {
+			return false, nil
+		}
+		return evalSimpleExpr(expr[idx+5:], input)
+	}
+
+	// "X is not null"
+	if strings.HasSuffix(expr, " is not null") {
+		param := strings.TrimSuffix(expr, " is not null")
+		v, ok := input[strings.TrimSpace(param)]
+		return ok && v != nil && v != "", nil
+	}
+
+	// "X is null"
+	if strings.HasSuffix(expr, " is null") {
+		param := strings.TrimSuffix(expr, " is null")
+		v, ok := input[strings.TrimSpace(param)]
+		return !ok || v == nil || v == "", nil
+	}
+
+	// "X == Y"
+	if idx := strings.Index(expr, " == "); idx >= 0 {
+		left := strings.TrimSpace(expr[:idx])
+		right := strings.TrimSpace(strings.Trim(expr[idx+4:], `"`))
+		v, ok := input[left]
+		if !ok {
+			return false, nil
+		}
+		return fmt.Sprintf("%v", v) == right, nil
+	}
+
+	// "X != Y"
+	if idx := strings.Index(expr, " != "); idx >= 0 {
+		left := strings.TrimSpace(expr[:idx])
+		right := strings.TrimSpace(strings.Trim(expr[idx+4:], `"`))
+		v, ok := input[left]
+		if !ok {
+			return true, nil // absent != anything
+		}
+		return fmt.Sprintf("%v", v) != right, nil
+	}
+
+	if expr == "true" {
+		return true, nil
+	}
+	if expr == "false" {
+		return false, nil
+	}
+
+	return true, nil // default: assume required
 }

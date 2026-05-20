@@ -1,0 +1,275 @@
+package resolver
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/playgroundlogic/lki/internal/intentstub"
+	"github.com/playgroundlogic/lki/internal/spec"
+)
+
+// Resolver is a real IntentExecutor that runs the Chapter 11 pipeline.
+// It replaces Session 3's StubExecutor for production use.
+//
+// The pipeline stages implemented here (following Chapter 11):
+//  1. Parameter validation (validate.go)
+//  2. Resolver constraints (validate.go)
+//  3. Cross-parameter constraints (skipped; F-042 gap)
+//  4-7. PDP evaluation (done by internal/cast before calling us)
+//  8. Implementation selection (selection.go)
+//  9. Template substitution (interpolate.go + construct.go)
+//  10. Execution (execute.go)
+//  11. Audit emission (done by internal/cast after we return)
+type Resolver struct {
+	// SpecsDir is the directory containing LKI specs.
+	SpecsDir string
+	// WorkspaceDir is the root workspace directory for the cast.
+	// Used as the default working directory and for environment setup.
+	WorkspaceDir string
+	// Timeout is the per-stoop execution timeout. Default: DefaultTimeout.
+	Timeout time.Duration
+	// specs is the loaded spec cache (populated on first use).
+	specs map[string]*spec.Spec
+}
+
+// NewResolver creates a Resolver for the given specs directory and workspace.
+func NewResolver(specsDir, workspaceDir string) *Resolver {
+	return &Resolver{
+		SpecsDir:     specsDir,
+		WorkspaceDir: workspaceDir,
+		Timeout:      DefaultTimeout,
+	}
+}
+
+// Execute runs the resolver pipeline for one intent invocation.
+// Implements intentstub.IntentExecutor.
+func (r *Resolver) Execute(intentName string, params map[string]any) intentstub.Result {
+	start := time.Now()
+
+	result, err := r.execute(intentName, params)
+	if err != nil {
+		return intentstub.Result{
+			Error:      err,
+			DurationMS: time.Since(start).Milliseconds(),
+		}
+	}
+	return result
+}
+
+// execute is the internal implementation with proper error propagation.
+func (r *Resolver) execute(intentName string, params map[string]any) (intentstub.Result, error) {
+	// Ensure specs are loaded
+	if err := r.ensureSpecsLoaded(); err != nil {
+		return intentstub.Result{}, fmt.Errorf("load specs: %w", err)
+	}
+
+	s, ok := r.specs[intentName]
+	if !ok {
+		return intentstub.Result{}, fmt.Errorf("unknown intent: %s", intentName)
+	}
+
+	// Stage 1+2: Parameter validation and resolver constraints
+	// Make a copy of params so defaults are applied without mutating the caller's map
+	paramsCopy := make(map[string]any, len(params))
+	for k, v := range params {
+		paramsCopy[k] = v
+	}
+
+	validation := ValidateParameters(s, paramsCopy)
+	if !validation.Valid {
+		return intentstub.Result{
+			Error: fmt.Errorf("constraint_violation: %s", validation.Error()),
+		}, nil
+	}
+
+	// Stage 8: Implementation selection
+	impl, toolPath, toolVersion, err := SelectImplementation(s, paramsCopy)
+	if err != nil {
+		return intentstub.Result{
+			Error: fmt.Errorf("no_implementation_available: %w", err),
+		}, nil
+	}
+
+	// Stage 9: Template substitution + command construction
+	cmd, err := BuildCommand(s, impl, paramsCopy, r.WorkspaceDir, toolPath)
+	if err != nil {
+		return intentstub.Result{
+			Error: fmt.Errorf("template_substitution: %w", err),
+		}, nil
+	}
+
+	// Stage 10: Execution
+	timeout := r.Timeout
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
+	execResult := Execute(context.Background(), cmd, timeout)
+
+	// Map ExecutionResult → intentstub.Result
+	output := buildOutput(intentName, paramsCopy, execResult)
+
+	result := intentstub.Result{
+		Output:     output,
+		DurationMS: execResult.DurationMS,
+	}
+
+	if execResult.Timeout {
+		result.Error = fmt.Errorf("timeout: command timed out after %v", timeout)
+	} else if execResult.Error != nil {
+		result.Error = execResult.Error
+	} else if execResult.ExitCode != 0 {
+		result.Error = fmt.Errorf("command failed: exit code %d\nstderr: %s",
+			execResult.ExitCode, truncate(string(execResult.Stderr), 512))
+	}
+
+	_ = toolVersion // used for diagnostics in future
+
+	return result, nil
+}
+
+// ensureSpecsLoaded loads specs from SpecsDir on first call.
+func (r *Resolver) ensureSpecsLoaded() error {
+	if r.specs != nil {
+		return nil
+	}
+	allSpecs, err := spec.LoadDir(r.SpecsDir)
+	if err != nil {
+		return err
+	}
+	r.specs = make(map[string]*spec.Spec, len(allSpecs))
+	for _, s := range allSpecs {
+		r.specs[s.Spec.Intent] = s
+	}
+	return nil
+}
+
+// buildOutput constructs the structured output for an intent invocation.
+// Each intent has a documented output type (Chapter 10); we build a
+// map[string]any that matches the spec's output schema.
+func buildOutput(intentName string, params map[string]any, exec ExecutionResult) any {
+	stdout := string(exec.Stdout)
+	stderr := string(exec.Stderr)
+
+	switch intentName {
+	case "read_file":
+		path, _ := params["path"].(string)
+		return map[string]any{
+			"path":    path,
+			"content": stdout,
+			"bytes":   int64(len(exec.Stdout)),
+		}
+
+	case "write_file":
+		path, _ := params["path"].(string)
+		return map[string]any{
+			"path":          path,
+			"bytes_written": int64(len(fmt.Sprintf("%v", params["content"]))),
+			"result":        "written",
+		}
+
+	case "list_directory":
+		path, _ := params["path"].(string)
+		return map[string]any{
+			"path":       path,
+			"raw_output": stdout,
+			"truncated":  false,
+		}
+
+	case "grep_files":
+		return map[string]any{
+			"raw_output":    stdout,
+			"total_matches": countLines(stdout),
+		}
+
+	case "remove_files":
+		return map[string]any{
+			"result": "removed",
+		}
+
+	case "commit_changes":
+		// Parse commit hash from git output
+		hash := parseGitCommitHash(stdout + stderr)
+		return map[string]any{
+			"commit_hash":   hash,
+			"short_hash":    truncate(hash, 8),
+			"files_changed": countLines(stdout),
+		}
+
+	case "fetch_url":
+		return map[string]any{
+			"content": stdout,
+			"bytes":   int64(len(exec.Stdout)),
+		}
+
+	default:
+		return map[string]any{
+			"intent":     intentName,
+			"stdout":     stdout,
+			"stderr":     stderr,
+			"exit_code":  exec.ExitCode,
+		}
+	}
+}
+
+// parseGitCommitHash extracts the commit hash from `git commit` output.
+// Typical output: "[main abc1234] Commit message"
+func parseGitCommitHash(output string) string {
+	// Look for pattern: [branch hash]
+	for _, line := range splitLines(output) {
+		if len(line) > 0 && line[0] == '[' {
+			// Find the hash between space and ']'
+			start := len(line)
+			for i, ch := range line {
+				if ch == ' ' {
+					start = i + 1
+				}
+				if ch == ']' && start < i {
+					return line[start:i]
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func countLines(s string) int {
+	if s == "" {
+		return 0
+	}
+	n := 0
+	for _, ch := range s {
+		if ch == '\n' {
+			n++
+		}
+	}
+	if len(s) > 0 && s[len(s)-1] != '\n' {
+		n++
+	}
+	return n
+}
+
+func splitLines(s string) []string {
+	if s == "" {
+		return nil
+	}
+	var lines []string
+	start := 0
+	for i, ch := range s {
+		if ch == '\n' {
+			lines = append(lines, s[start:i])
+			start = i + 1
+		}
+	}
+	if start < len(s) {
+		lines = append(lines, s[start:])
+	}
+	return lines
+}
+
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n]
+}

@@ -366,7 +366,12 @@ func (c *Cast) castPrincipal() pdpPrincipal {
 func (c *Cast) castWorkingDir() string {
 	for _, line := range strings.Split(c.plan.CedarPolicies.TenantTemplate, "\n") {
 		if strings.HasPrefix(line, "// workspace: ") {
-			return strings.TrimPrefix(line, "// workspace: ")
+			path := strings.TrimPrefix(line, "// workspace: ")
+			// Resolve symlinks so path comparisons work on macOS (/var → /private/var)
+			if resolved, err := filepath.EvalSymlinks(path); err == nil {
+				return resolved
+			}
+			return path
 		}
 	}
 	return "/home/agent/workspace"
