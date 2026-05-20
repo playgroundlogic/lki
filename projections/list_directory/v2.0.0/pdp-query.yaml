@@ -1,0 +1,46 @@
+# Runtime PDP query shape for list_directory@2.0.0
+# LKI format version: 0.2
+#
+# This file documents the Cedar request shapes produced by the resolver
+# for a representative invocation of this intent. See Chapter 11 for the
+# full resolver pipeline.
+
+# ============================================================================
+# Scenario: Representative list_directory invocation
+# ============================================================================
+
+intent:
+  name: list_directory
+  version: "2.0.0"
+  parameters: {} # see spec signature for parameter shapes
+
+principal:
+  id: "agent-session-<id>"
+  labels: ["developer"]
+  working_dir: "/home/agent/workspace"
+  session_id: "sess-<id>"
+
+# ============================================================================
+# PDP request shape: Filesystem::Read
+# ============================================================================
+
+pdp_request_1:
+  principal: Lki::Principal::"<agent-session-id>"
+  action: Lki::Action::"Filesystem::Read"
+  resource: Lki::FilePath::"<resource-id>"
+  context:
+    intent_name: "<value>"
+    intent_version: "<value>"
+    purpose: "<value>"
+    recursive: false
+    follow_symlinks: false
+    max_entries_bound: 0
+
+# ============================================================================
+# Intent-level atomicity (Chapter 9.5)
+# ============================================================================
+#
+# All PDP requests above must return Allow for the intent to proceed.
+# Any Deny fails the intent atomically with a structured error.
+#
+# Total PDP queries per invocation: 1 (one per expanded capability)

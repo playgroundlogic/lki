@@ -1,0 +1,87 @@
+# Runtime PDP query shape for write_file@2.0.0
+# LKI format version: 0.2
+#
+# This file documents the Cedar request shapes produced by the resolver
+# for a representative invocation of this intent. See Chapter 11 for the
+# full resolver pipeline.
+
+# ============================================================================
+# Scenario: Representative write_file invocation
+# ============================================================================
+
+intent:
+  name: write_file
+  version: "2.0.0"
+  parameters: {} # see spec signature for parameter shapes
+
+principal:
+  id: "agent-session-<id>"
+  labels: ["developer"]
+  working_dir: "/home/agent/workspace"
+  session_id: "sess-<id>"
+
+# ============================================================================
+# PDP request shape: Filesystem::Write
+# ============================================================================
+
+pdp_request_1:
+  principal: Lki::Principal::"<agent-session-id>"
+  action: Lki::Action::"Filesystem::Write"
+  resource: Lki::FilePath::"<resource-id>"
+  context:
+    intent_name: "<value>"
+    intent_version: "<value>"
+    purpose: "<value>"
+    recursive: false
+    follow_symlinks: false
+
+# ============================================================================
+# PDP request shape: StateMutation::Write::FilePath
+# ============================================================================
+
+pdp_request_2:
+  principal: Lki::Principal::"<agent-session-id>"
+  action: Lki::Action::"StateMutation::Write::FilePath"
+  resource: Lki::Principal::"<resource-id>"
+  context:
+    intent_name: "<value>"
+    intent_version: "<value>"
+    purpose: "<value>"
+
+# ============================================================================
+# PDP request shape: Process::Spawn
+# ============================================================================
+
+pdp_request_3:
+  principal: Lki::Principal::"<agent-session-id>"
+  action: Lki::Action::"Process::Spawn"
+  resource: Lki::Tool::"<resource-id>"
+  context:
+    intent_name: "<value>"
+    intent_version: "<value>"
+    purpose: "<value>"
+    uid_required: "<value>"
+    arg_count: 0
+
+# ============================================================================
+# PDP request shape: AccessGrant::SetMode
+# ============================================================================
+
+pdp_request_4:
+  principal: Lki::Principal::"<agent-session-id>"
+  action: Lki::Action::"AccessGrant::SetMode"
+  resource: Lki::Principal::"<resource-id>"
+  context:
+    intent_name: "<value>"
+    intent_version: "<value>"
+    purpose: "<value>"
+    granted_capability: "<value>"
+
+# ============================================================================
+# Intent-level atomicity (Chapter 9.5)
+# ============================================================================
+#
+# All PDP requests above must return Allow for the intent to proceed.
+# Any Deny fails the intent atomically with a structured error.
+#
+# Total PDP queries per invocation: 4 (one per expanded capability)
