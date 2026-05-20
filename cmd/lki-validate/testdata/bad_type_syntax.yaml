@@ -1,0 +1,26 @@
+# Fixture: parameter type reference without version suffix
+# Expected errors: Chapter 5 error for malformed type reference
+lki_version: "0.2"
+
+spec:
+  intent: fetch_url
+  intent_version: "2.0.0"
+  description: Retrieve content from a URL.
+
+  signature:
+    inputs:
+      - name: url
+        type: URL  # missing @version suffix
+    output:
+      type: bytes
+
+  behavior: |
+    Issue a single HTTP(S) request.
+
+  capability: {}
+
+  implementation:
+    - tool: curl
+      priority: 100
+      requires: "curl >= 7.50"
+      template: "curl {url}"

@@ -1,0 +1,34 @@
+# Fixture: state_mutation capability with missing required fields
+# Expected errors: Chapter 7.5 errors for missing visibility, durability, reversibility
+lki_version: "0.2"
+
+spec:
+  intent: commit_changes
+  intent_version: "2.0.0"
+  description: Create a commit.
+
+  signature:
+    inputs:
+      - name: repository_path
+        type: FilePath@1.x
+      - name: message
+        type: string
+    output:
+      type: string
+
+  behavior: |
+    Create a git commit.
+
+  capability:
+    state_mutation:
+      - operation: write
+        resource_type: GitRepository@1.x
+        resource_identifier: "{repository_path.canonical}"
+        # visibility, durability, reversibility are intentionally missing
+        purpose: user_facing
+
+  implementation:
+    - tool: git
+      priority: 100
+      requires: "git >= 2.30"
+      template: "git commit --message {message}"

@@ -1,0 +1,32 @@
+# Fixture: capability declaration missing required purpose field
+# Expected errors: Chapter 7.1 error for missing purpose
+lki_version: "0.2"
+
+spec:
+  intent: fetch_url
+  intent_version: "2.0.0"
+  description: Retrieve content from a URL.
+
+  signature:
+    inputs:
+      - name: url
+        type: URL@1.x
+    output:
+      type: bytes
+
+  behavior: |
+    Issue a single HTTP(S) request.
+
+  capability:
+    network:
+      - direction: outbound
+        host: "{url.host}"
+        port: "{url.port}"
+        protocol: "{url.scheme}"
+        # purpose is intentionally missing
+
+  implementation:
+    - tool: curl
+      priority: 100
+      requires: "curl >= 7.50"
+      template: "curl {url}"

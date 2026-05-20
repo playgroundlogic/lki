@@ -1,0 +1,32 @@
+# Fixture: parameter constraint references an undeclared parameter
+# Expected errors: Chapter 4.2 error for undeclared parameter in constraint
+lki_version: "0.2"
+
+spec:
+  intent: fetch_url
+  intent_version: "2.0.0"
+  description: Retrieve content from a URL.
+
+  signature:
+    inputs:
+      - name: url
+        type: URL@1.x
+    output:
+      type: bytes
+
+  behavior: |
+    Issue a single HTTP(S) request.
+
+  constraints:
+    parameter_constraints:
+      - parameter: nonexistent_param  # not declared in signature
+        rule: "nonexistent_param is not null"
+    cross_parameter_constraints: []
+
+  capability: {}
+
+  implementation:
+    - tool: curl
+      priority: 100
+      requires: "curl >= 7.50"
+      template: "curl {url}"

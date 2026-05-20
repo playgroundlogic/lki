@@ -1,0 +1,33 @@
+# Fixture: recursive filesystem capability without recursion_safety
+# Expected errors: Chapter 7.3 error for missing recursion_safety
+lki_version: "0.2"
+
+spec:
+  intent: read_file
+  intent_version: "2.0.0"
+  description: Read a file.
+
+  signature:
+    inputs:
+      - name: path
+        type: FilePath@1.x
+    output:
+      type: bytes
+
+  behavior: |
+    Read the file at path and return its contents.
+
+  capability:
+    filesystem:
+      - operation: read
+        paths: ["{path}"]
+        recursive: true
+        follow_symlinks: false
+        purpose: user_facing
+        # recursion_safety is intentionally missing
+
+  implementation:
+    - tool: cat
+      priority: 100
+      requires: "cat >= 1.0"
+      template: "cat {path}"

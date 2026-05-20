@@ -1,0 +1,25 @@
+# Fixture: missing spec.signature.output.type
+# Expected errors: Chapter 4.1 error for missing output type
+lki_version: "0.2"
+
+spec:
+  intent: fetch_url
+  intent_version: "2.0.0"
+  description: Retrieve content from a URL.
+
+  signature:
+    inputs:
+      - name: url
+        type: URL@1.x
+    output: {}  # type is missing
+
+  behavior: |
+    Issue a single HTTP(S) request.
+
+  capability: {}
+
+  implementation:
+    - tool: curl
+      priority: 100
+      requires: "curl >= 7.50"
+      template: "curl {url}"
