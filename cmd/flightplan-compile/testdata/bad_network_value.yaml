@@ -1,0 +1,18 @@
+# Bad fixture: network has an invalid scalar value (not "deny")
+# Expected error: network must be "deny" or a network scope mapping
+flight_plan_version: "0.1"
+requires_lki_version: "0.2"
+
+quarry: "Do something."
+bird: claude-sonnet-4-5
+falconer: scott@playgroundlogic.co
+
+scope:
+  workspace: /tmp/test
+  network: allow_all  # invalid: must be "deny" or a mapping
+
+recall:
+  abort_on:
+    thwarted_stoop: any
+    budget_exhausted: true
+    timeout: true

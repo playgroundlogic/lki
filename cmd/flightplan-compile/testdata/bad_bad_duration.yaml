@@ -1,0 +1,20 @@
+# Bad fixture: budget.duration cannot be parsed
+# Expected error: budget.duration parse failure
+flight_plan_version: "0.1"
+requires_lki_version: "0.2"
+
+quarry: "Do something."
+bird: claude-sonnet-4-5
+falconer: scott@playgroundlogic.co
+
+scope:
+  workspace: /tmp/test
+
+budget:
+  duration: "forever"  # not a valid duration string
+
+recall:
+  abort_on:
+    thwarted_stoop: any
+    budget_exhausted: true
+    timeout: true

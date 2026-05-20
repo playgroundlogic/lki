@@ -1,0 +1,31 @@
+flight_plan_version: "0.1"
+requires_lki_version: "0.2"
+
+quarry: |
+  Investigate the data flow from POST /api/orders through to the database.
+  Identify which functions handle the request and document the call chain.
+  Note any error-handling gaps.
+
+bird: claude-sonnet-4-5
+falconer: alice@example.com
+
+scope:
+  workspace: /home/alice/src/backend
+  network: deny
+  # No git scope = no commits permitted
+  # No process scope = no shell commands
+
+budget:
+  duration: 20m
+  tokens: 2.00
+  stoops: 200
+
+recall:
+  abort_on:
+    thwarted_stoop: any
+    budget_exhausted: true
+    timeout: true
+
+metadata:
+  ticket: BACK-1842
+  description: "Audit data flow for security review"

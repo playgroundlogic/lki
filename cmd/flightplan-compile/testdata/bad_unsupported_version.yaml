@@ -1,0 +1,17 @@
+# Bad fixture: unsupported flight_plan_version
+# Expected error: ErrUnsupportedFlightPlanVersion
+flight_plan_version: "99.0"
+requires_lki_version: "0.2"
+
+quarry: "Do something."
+bird: claude-sonnet-4-5
+falconer: scott@playgroundlogic.co
+
+scope:
+  workspace: /tmp/test
+
+recall:
+  abort_on:
+    thwarted_stoop: any
+    budget_exhausted: true
+    timeout: true

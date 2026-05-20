@@ -1,0 +1,19 @@
+# Bad fixture: recall.abort_on has no true conditions
+# Expected error: at least one abort condition must be declared
+flight_plan_version: "0.1"
+requires_lki_version: "0.2"
+
+quarry: "Do something."
+bird: claude-sonnet-4-5
+falconer: scott@playgroundlogic.co
+
+scope:
+  workspace: /tmp/test
+
+recall:
+  abort_on:
+    budget_exhausted: false
+    timeout: false
+    # explicit not set = defaults to true, so this is actually valid...
+    # override explicit to false too:
+    explicit: false

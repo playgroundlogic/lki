@@ -1,0 +1,17 @@
+# Bad fixture: invalid thwarted_stoop value
+# Expected error: thwarted_stoop must be "any", "first", or a list
+flight_plan_version: "0.1"
+requires_lki_version: "0.2"
+
+quarry: "Do something."
+bird: claude-sonnet-4-5
+falconer: scott@playgroundlogic.co
+
+scope:
+  workspace: /tmp/test
+
+recall:
+  abort_on:
+    thwarted_stoop: "sometimes"  # not a valid value
+    budget_exhausted: true
+    timeout: true

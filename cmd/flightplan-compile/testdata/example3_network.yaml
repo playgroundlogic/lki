@@ -1,0 +1,29 @@
+flight_plan_version: "0.1"
+requires_lki_version: "0.2"
+
+quarry: |
+  Fetch the latest OpenAPI spec from https://api.example.com/openapi.json
+  Generate Go client stubs in ./internal/client/
+
+bird: claude-sonnet-4-5
+falconer: bob@example.com
+
+scope:
+  workspace: /home/bob/src/api-client
+  network:
+    outbound:
+      permit:
+        - host: api.example.com
+          port: 443
+          protocol: https
+      default: deny
+
+budget:
+  duration: 15m
+  tokens: 1.50
+
+recall:
+  abort_on:
+    thwarted_stoop: any
+    budget_exhausted: true
+    timeout: true

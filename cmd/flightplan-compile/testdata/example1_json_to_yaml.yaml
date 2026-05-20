@@ -1,0 +1,34 @@
+flight_plan_version: "0.1"
+requires_lki_version: "0.2"
+
+quarry: |
+  Migrate JSON config files in ./configs/ to YAML.
+  Create one .yaml per .json with identical structure.
+  Delete the .json files after successful migration.
+  Commit the result with message "Migrate configs to YAML".
+
+bird: claude-sonnet-4-5
+falconer: scott@playgroundlogic.co
+
+scope:
+  workspace: /home/scott/src/configs-demo
+  git:
+    repo: /home/scott/src/configs-demo
+    branch: main
+    push: false
+  network: deny
+
+budget:
+  duration: 10m
+  tokens: 50¢
+  stoops: 50
+
+recall:
+  success_criteria:
+    - "All .json files in ./configs/ have corresponding .yaml versions"
+    - "Original .json files are removed"
+    - "Exactly one git commit was made"
+  abort_on:
+    thwarted_stoop: any
+    budget_exhausted: true
+    timeout: true
