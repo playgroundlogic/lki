@@ -9,15 +9,17 @@ and dependencies.
 
 | Tool | Status | Purpose |
 |---|---|---|
-| [`cedar-from-lki`](cmd/cedar-from-lki/) | skeleton | Project LKI specs to Cedar schema + policy templates |
-| [`lki-validate`](cmd/lki-validate/) | skeleton | Validate LKI specs against the format specification |
+| [`cedar-from-lki`](cmd/cedar-from-lki/) | implemented | Project LKI specs to Cedar schema + policy templates |
+| [`lki-validate`](cmd/lki-validate/) | implemented | Validate LKI specs against the format specification |
 | [`lki-migrate`](cmd/lki-migrate/) | skeleton | Apply mechanical migrations between format versions |
+| [`flightplan-compile`](cmd/flightplan-compile/) | implemented | Compile flight plans to cast plans |
+| [`tools-from-lki`](cmd/tools-from-lki/) | implemented | Emit Anthropic tool definitions from specs or cast plans |
 | `tool-si-data-from-lki` | deferred | Optional: produce Tool-SI training data from specs |
 
-The first three are the substrate's needed tools. `tool-si-data-from-lki`
-is deferred until Tool-SI training is actually justified by measurement
-(per the discipline in [CLAUDE.md](CLAUDE.md) — Tool-SI is not a
-prerequisite).
+The substrate tools (cedar-from-lki, lki-validate) and the runtime tools
+(flightplan-compile, tools-from-lki) are implemented. `lki-migrate` earns
+its place when v0.3 ships. `tool-si-data-from-lki` is deferred until
+Tool-SI training is actually justified by measurement.
 
 ## Repository layout
 
@@ -50,11 +52,15 @@ consumers use the YAML specs directly, not the Go types.
 
 **Language and version:** Go 1.23.
 
-**Dependencies:** Minimize external dependencies. Initial set:
-- `gopkg.in/yaml.v3` for YAML parsing
+**Dependencies:** Minimize external dependencies. Current set:
+- `gopkg.in/yaml.v3` — YAML parsing (specs, flight plans, cast plans)
+- `github.com/cedar-policy/cedar-go v1.6.1` — Cedar authorization engine
+  (used in `internal/pdp` for the PDP wrapper; added in Session 2)
+- `github.com/anthropics/anthropic-sdk-go v1.44.1` — Anthropic SDK types
+  (used in `internal/toolspec` and `cmd/tools-from-lki` for tool definition
+  emission; added in Session 2)
 
 Future deps to consider when needed:
-- Cedar Go bindings (`github.com/cedar-policy/cedar-go`) for schema-aware emission
 - A higher-fidelity YAML library if comment preservation becomes required for `lki-migrate`
 
 **Determinism:** All tools produce byte-identical output for identical
@@ -83,13 +89,11 @@ be enhanced later if needed.
 
 ## Implementation order
 
-1. **`cedar-from-lki`** first — clearest success criterion (golden-file
-   match against committed projections), exercises every part of the
-   v0.2 format spec
-2. **`lki-validate`** second — much of the parsing infrastructure is
-   shared with `cedar-from-lki`; validation rules are well-documented
-3. **`lki-migrate`** third — earns its place when v0.3 ships and a
-   batch of migrations needs running; not blocking for v0.2 work
+1. **`cedar-from-lki`** — implemented (Session 1); golden-file tests pass
+2. **`lki-validate`** — implemented (Session 1); 13 fixture tests
+3. **`flightplan-compile`** — implemented (Session 1); compiles flight plans to cast plans
+4. **`tools-from-lki`** — implemented (Session 2); Anthropic tool definitions from specs/cast plans
+5. **`lki-migrate`** — skeleton; earns its place when v0.3 ships
 
 ## Out of scope for tooling
 
