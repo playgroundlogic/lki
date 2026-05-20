@@ -21,8 +21,17 @@ import (
 	"github.com/playgroundlogic/lki/internal/toolspec"
 )
 
+// StoopResult is the outcome of one stoop. Returned by ExecuteStoop.
+// Used by both the Model-1 host-drives path and the Surface A interceptor path.
+type StoopResult struct {
+	Allowed        bool
+	Result         any      // intent result when Allowed
+	ThwartReason   string   // when !Allowed
+	ThwartPolicies []string // Cedar policy IDs when !Allowed
+	QuillEntry     *quill.Entry
+}
+
 // NewCast initializes a Cast from a cast plan.
-// It loads specs, initializes the PDP, and opens the quill log.
 func NewCast(plan *flightplan.CastPlan, cfg Config) (*Cast, error) {
 	// Resolve defaults
 	if cfg.CastID == "" {
@@ -38,7 +47,6 @@ func NewCast(plan *flightplan.CastPlan, cfg Config) (*Cast, error) {
 		cfg.Now = time.Now
 	}
 	if cfg.SpecsDir == "" {
-		// Default: look for specs/cli/ relative to CWD
 		cwd, _ := os.Getwd()
 		cfg.SpecsDir = filepath.Join(cwd, "specs", "cli")
 	}
@@ -50,7 +58,6 @@ func NewCast(plan *flightplan.CastPlan, cfg Config) (*Cast, error) {
 	}
 
 	// Load Cedar policies from the cast plan
-	// Merge safety floor + all baselines + tenant template
 	policiesText := buildPoliciesText(plan)
 	policies, err := pdp.LoadPolicies(policiesText)
 	if err != nil {
@@ -58,10 +65,8 @@ func NewCast(plan *flightplan.CastPlan, cfg Config) (*Cast, error) {
 	}
 	c.policies = policies
 
-	// Schema from the first available projection (or empty schema)
 	schemaText := ""
 	if plan.CedarPolicies.SafetyFloor != "" {
-		// Use a minimal schema stub; cedar-go evaluates without schema validation
 		schemaText = "// schema for cast " + cfg.CastID
 	}
 	schema, err := pdp.LoadSchema(schemaText)
@@ -97,7 +102,6 @@ func buildPoliciesText(plan *flightplan.CastPlan) string {
 	if plan.CedarPolicies.SafetyFloor != "" {
 		parts = append(parts, "// Safety floor\n"+plan.CedarPolicies.SafetyFloor)
 	}
-	// Baselines sorted by intent name for determinism
 	for _, allowed := range plan.AllowedIntents {
 		if baseline, ok := plan.CedarPolicies.Baselines[allowed.Intent]; ok && baseline != "" {
 			parts = append(parts, fmt.Sprintf("// Baseline: %s\n%s", allowed.Intent, baseline))
@@ -109,18 +113,107 @@ func buildPoliciesText(plan *flightplan.CastPlan) string {
 	return strings.Join(parts, "\n\n")
 }
 
-// Run executes the cast loop until recall.
+// ExecuteStoop is the shared stoop body used by both the Model-1 host-drives
+// path and the Surface A interceptor path.
+//
+// It increments the stoop counter, builds and evaluates PDP queries, executes
+// the (stubbed) intent if permitted, emits a quill, and checks recall.
+// It does NOT call agent.Observe — that is the caller's responsibility.
+//
+// Corresponds to Chapter 11's resolver pipeline (F-006 atomicity enforced).
+func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult, RecallReason, error) {
+	c.stoopCounter++
+	start := c.cfg.Now()
+
+	intentSpec, ok := c.specs[toolName]
+	if !ok {
+		thwartReason := "unknown intent: " + toolName
+		e := c.buildThwartEntry(c.stoopCounter, toolName, params, nil, thwartReason, start)
+		c.emitQuill(e)
+		if c.cfg.Verbose {
+			fmt.Println(quill.SummaryLine(e))
+		}
+		return StoopResult{
+			Allowed:      false,
+			ThwartReason: thwartReason,
+			QuillEntry:   e,
+		}, c.checkThwartRecall(), nil
+	}
+
+	principal := c.castPrincipal()
+	queries, err := buildPDPQueries(intentSpec, params, principal, c.id)
+	if err != nil {
+		return StoopResult{}, "", fmt.Errorf("buildPDPQueries(%s): %w", toolName, err)
+	}
+
+	evaluated, allAllow, err := EvaluateStoop(c, queries)
+	if err != nil {
+		return StoopResult{}, "", fmt.Errorf("EvaluateStoop(%s): %w", toolName, err)
+	}
+
+	if !allAllow {
+		c.thwartedStoops++
+		e := c.buildThwartEntry(c.stoopCounter, toolName, params, evaluated, "", start)
+		c.emitQuill(e)
+
+		thwartReason := "Cedar Deny"
+		var thwartPolicies []string
+		for _, q := range evaluated {
+			if !q.Decision.Allowed {
+				if len(q.Decision.DeterminingPolicies) > 0 {
+					thwartReason = "policy: " + strings.Join(q.Decision.DeterminingPolicies, ",")
+					thwartPolicies = q.Decision.DeterminingPolicies
+				}
+				break
+			}
+		}
+
+		if c.cfg.Verbose {
+			fmt.Println(quill.SummaryLine(e))
+		}
+
+		return StoopResult{
+			Allowed:        false,
+			ThwartReason:   thwartReason,
+			ThwartPolicies: thwartPolicies,
+			QuillEntry:     e,
+		}, c.checkThwartRecall(), nil
+	}
+
+	c.allowedStoops++
+	execResult := c.cfg.Executor.Execute(toolName, params)
+	end := c.cfg.Now()
+
+	e := c.buildAllowEntry(c.stoopCounter, toolName, params, evaluated, execResult, start, end)
+	c.emitQuill(e)
+
+	if c.cfg.Verbose {
+		fmt.Println(quill.SummaryLine(e))
+	}
+
+	var recall RecallReason
+	if c.plan.Runtime.StoopLimit > 0 && c.stoopCounter >= c.plan.Runtime.StoopLimit {
+		recall = RecallStoopLimit
+	}
+
+	return StoopResult{
+		Allowed:    true,
+		Result:     execResult.Output,
+		QuillEntry: e,
+	}, recall, nil
+}
+
+// Run executes the cast loop until recall (Model 1 host-drives path).
 // ag is the agent driving the cast. ctx can be cancelled for explicit recall.
+// This calls ExecuteStoop for each stoop, then calls ag.Observe.
 func (c *Cast) Run(ctx context.Context, ag agent.Agent) (RecallReason, error) {
 	c.startTime = c.cfg.Now()
 
-	// Build tool definitions for allowed intents
 	tools, err := c.buildToolDefs()
 	if err != nil {
 		return "", fmt.Errorf("Run: build tool defs: %w", err)
 	}
 
-	// Brief the agent
 	if err := ag.Brief(c.plan.Quarry, tools); err != nil {
 		return "", fmt.Errorf("Run: brief agent: %w", err)
 	}
@@ -132,7 +225,6 @@ func (c *Cast) Run(ctx context.Context, ag agent.Agent) (RecallReason, error) {
 	var recall RecallReason
 
 	for {
-		// Check context cancellation (explicit recall)
 		select {
 		case <-ctx.Done():
 			recall = RecallExplicit
@@ -140,7 +232,6 @@ func (c *Cast) Run(ctx context.Context, ag agent.Agent) (RecallReason, error) {
 		default:
 		}
 
-		// Check timeout
 		if c.plan.Runtime.TimeoutMS > 0 {
 			elapsed := c.cfg.Now().Sub(c.startTime).Milliseconds()
 			if elapsed >= c.plan.Runtime.TimeoutMS {
@@ -149,7 +240,6 @@ func (c *Cast) Run(ctx context.Context, ag agent.Agent) (RecallReason, error) {
 			}
 		}
 
-		// Ask agent for next action
 		action, err := ag.NextAction(ctx)
 		if err != nil {
 			return "", fmt.Errorf("Run: NextAction: %w", err)
@@ -160,11 +250,22 @@ func (c *Cast) Run(ctx context.Context, ag agent.Agent) (RecallReason, error) {
 			goto done
 		}
 
-		// Process stoop
-		reason, err := c.processStoop(ctx, ag, action)
+		// Shared stoop body
+		result, reason, err := c.ExecuteStoop(action.ToolName, action.Input)
 		if err != nil {
 			return "", fmt.Errorf("Run: stoop %d: %w", c.stoopCounter, err)
 		}
+
+		// Model-1: deliver result back to agent
+		if result.Allowed {
+			ag.Observe(agent.ActionResult{Result: result.Result})
+		} else {
+			ag.Observe(agent.ActionResult{
+				Thwarted:     true,
+				ThwartReason: result.ThwartReason,
+			})
+		}
+
 		if reason != "" {
 			recall = reason
 			goto done
@@ -172,103 +273,54 @@ func (c *Cast) Run(ctx context.Context, ag agent.Agent) (RecallReason, error) {
 	}
 
 done:
-	// Emit cast-summary quill
 	c.emitCastSummary(recall)
-
 	if c.cfg.Verbose {
 		fmt.Printf("cast/%s recall  %s\n", c.id, recall)
 	}
-
 	c.quillWriter.Close()
 	return recall, nil
 }
 
-// processStoop handles one tool call: increment counter, build PDP queries,
-// evaluate, execute (or thwart), emit quill, check recall.
-func (c *Cast) processStoop(ctx context.Context, ag agent.Agent, action agent.Action) (RecallReason, error) {
-	c.stoopCounter++
-	start := c.cfg.Now()
+// StartTime returns the cast's start time (zero if not yet started).
+func (c *Cast) StartTime() time.Time { return c.startTime }
 
-	// Resolve spec for the intent
-	intentSpec, ok := c.specs[action.ToolName]
-	if !ok {
-		// Unknown intent — treat as a thwart
-		e := c.buildThwartEntry(c.stoopCounter, action, nil, "unknown intent: "+action.ToolName, start)
-		c.emitQuill(e)
-		ag.Observe(agent.ActionResult{
-			Thwarted:     true,
-			ThwartReason: "unknown intent: " + action.ToolName,
-		})
-		// Check abort-on-thwart recall
-		return c.checkThwartRecall(), nil
-	}
+// SetStartTime sets the cast start time (used by Surface A when not using Run).
+func (c *Cast) SetStartTime(t time.Time) { c.startTime = t }
 
-	// Build PDP queries for this stoop
-	principal := c.castPrincipal()
-	queries, err := buildPDPQueries(intentSpec, action.Input, principal, c.id)
-	if err != nil {
-		return "", fmt.Errorf("buildPDPQueries(%s): %w", action.ToolName, err)
-	}
-
-	// Evaluate via PDP (atomicity: all must allow)
-	evaluated, allAllow, err := EvaluateStoop(c, queries)
-	if err != nil {
-		return "", fmt.Errorf("EvaluateStoop(%s): %w", action.ToolName, err)
-	}
-
-	if !allAllow {
-		// Thwarted stoop
-		c.thwartedStoops++
-		e := c.buildThwartEntry(c.stoopCounter, action, evaluated, "", start)
-		c.emitQuill(e)
-
-		// Build thwart reason from first denied query
-		thwartReason := "Cedar Deny"
-		for _, q := range evaluated {
-			if !q.Decision.Allowed {
-				if len(q.Decision.DeterminingPolicies) > 0 {
-					thwartReason = "policy: " + strings.Join(q.Decision.DeterminingPolicies, ",")
-				}
-				break
-			}
+// CheckTimeoutRecall checks whether the cast has exceeded its timeout.
+func (c *Cast) CheckTimeoutRecall() RecallReason {
+	if c.plan.Runtime.TimeoutMS > 0 && c.startTime != (time.Time{}) {
+		elapsed := c.cfg.Now().Sub(c.startTime).Milliseconds()
+		if elapsed >= c.plan.Runtime.TimeoutMS {
+			return RecallTimeout
 		}
-
-		ag.Observe(agent.ActionResult{
-			Thwarted:     true,
-			ThwartReason: thwartReason,
-		})
-
-		if c.cfg.Verbose {
-			fmt.Println(quill.SummaryLine(e))
-		}
-
-		return c.checkThwartRecall(), nil
 	}
-
-	// Stoop allowed — execute (stubbed) intent
-	c.allowedStoops++
-	execResult := c.cfg.Executor.Execute(action.ToolName, action.Input)
-	end := c.cfg.Now()
-
-	// Emit allow quill
-	e := c.buildAllowEntry(c.stoopCounter, action, evaluated, execResult, start, end)
-	c.emitQuill(e)
-
-	ag.Observe(agent.ActionResult{
-		Result: execResult.Output,
-	})
-
-	if c.cfg.Verbose {
-		fmt.Println(quill.SummaryLine(e))
-	}
-
-	// Check stoop limit
-	if c.plan.Runtime.StoopLimit > 0 && c.stoopCounter >= c.plan.Runtime.StoopLimit {
-		return RecallStoopLimit, nil
-	}
-
-	return "", nil // continue
+	return ""
 }
+
+// FinalizeQuill emits the cast-summary quill and closes the log.
+// Called by Surface A's EndSession.
+func (c *Cast) FinalizeQuill(reason RecallReason) {
+	c.emitCastSummary(reason)
+	c.quillWriter.Close()
+}
+
+// StoopCounter returns the current stoop count.
+func (c *Cast) StoopCounter() int { return c.stoopCounter }
+
+// AllowedStoops returns the count of allowed stoops.
+func (c *Cast) AllowedStoops() int { return c.allowedStoops }
+
+// ThwartedStoops returns the count of thwarted stoops.
+func (c *Cast) ThwartedStoops() int { return c.thwartedStoops }
+
+// Plan returns the cast plan.
+func (c *Cast) Plan() *flightplan.CastPlan { return c.plan }
+
+// Specs returns the loaded intent specs.
+func (c *Cast) Specs() map[string]*spec.Spec { return c.specs }
+
+// ── Tool definitions ─────────────────────────────────────────────────────────
 
 // buildToolDefs builds the agent.ToolDef slice for allowed intents.
 func (c *Cast) buildToolDefs() ([]agent.ToolDef, error) {
@@ -279,7 +331,6 @@ func (c *Cast) buildToolDefs() ([]agent.ToolDef, error) {
 			continue
 		}
 		td := toolspec.FromSpec(s)
-		// Convert toolspec.ToolDef → agent.ToolDef
 		defs = append(defs, agent.ToolDef{
 			Name:        td.Name,
 			Description: td.Description,
@@ -288,7 +339,21 @@ func (c *Cast) buildToolDefs() ([]agent.ToolDef, error) {
 	return defs, nil
 }
 
-// castPrincipal returns the pdpPrincipal for this cast.
+// ToolDefs returns the tool definitions for allowed intents (public accessor).
+func (c *Cast) ToolDefs() []toolspec.ToolDef {
+	var defs []toolspec.ToolDef
+	for _, allowed := range c.plan.AllowedIntents {
+		s, ok := c.specs[allowed.Intent]
+		if !ok {
+			continue
+		}
+		defs = append(defs, toolspec.FromSpec(s))
+	}
+	return defs
+}
+
+// ── Principal ────────────────────────────────────────────────────────────────
+
 func (c *Cast) castPrincipal() pdpPrincipal {
 	return pdpPrincipal{
 		principalID: c.plan.Falconer + "/" + c.id,
@@ -298,20 +363,19 @@ func (c *Cast) castPrincipal() pdpPrincipal {
 	}
 }
 
-// castWorkingDir extracts the workspace from the cast plan's tenant template.
 func (c *Cast) castWorkingDir() string {
-	// Try to find workspace comment in tenant template
 	for _, line := range strings.Split(c.plan.CedarPolicies.TenantTemplate, "\n") {
 		if strings.HasPrefix(line, "// workspace: ") {
 			return strings.TrimPrefix(line, "// workspace: ")
 		}
 	}
-	return "/home/agent/workspace" // fallback
+	return "/home/agent/workspace"
 }
 
-// buildAllowEntry constructs an Allow quill entry.
-func (c *Cast) buildAllowEntry(stoop int, action agent.Action, queries []PDPQuery, execResult intentstub.Result, start, end time.Time) *quill.Entry {
-	e := c.baseEntry(stoop, action)
+// ── Quill entry builders ─────────────────────────────────────────────────────
+
+func (c *Cast) buildAllowEntry(stoop int, toolName string, params map[string]any, queries []PDPQuery, execResult intentstub.Result, start, end time.Time) *quill.Entry {
+	e := c.baseEntry(stoop, toolName, params)
 	e.IntentOutcome = "Allow"
 
 	for _, q := range queries {
@@ -332,28 +396,24 @@ func (c *Cast) buildAllowEntry(stoop int, action agent.Action, queries []PDPQuer
 		}
 	}
 
-	// Resolved capabilities summary
 	for _, q := range queries {
-		action := q.Query.Action
-		// Strip quotes: Lki::Action::"Filesystem::Read" → Filesystem::Read
-		if i := strings.LastIndex(action, `"`); i > 0 {
-			if j := strings.LastIndex(action[:i], `"`); j >= 0 {
-				action = action[j+1 : i]
+		actionName := q.Query.Action
+		if i := strings.LastIndex(actionName, `"`); i > 0 {
+			if j := strings.LastIndex(actionName[:i], `"`); j >= 0 {
+				actionName = actionName[j+1 : i]
 			}
 		}
 		e.ResolvedCapabilities = append(e.ResolvedCapabilities, quill.ResolvedCapability{
 			Source:     q.CapabilitySource,
-			ActionName: action,
+			ActionName: actionName,
 			ResourceID: q.Query.Resource.ID,
 		})
 	}
-
 	return e
 }
 
-// buildThwartEntry constructs a Deny quill entry.
-func (c *Cast) buildThwartEntry(stoop int, action agent.Action, queries []PDPQuery, reason string, start time.Time) *quill.Entry {
-	e := c.baseEntry(stoop, action)
+func (c *Cast) buildThwartEntry(stoop int, toolName string, params map[string]any, queries []PDPQuery, reason string, start time.Time) *quill.Entry {
+	e := c.baseEntry(stoop, toolName, params)
 	e.IntentOutcome = "Deny"
 
 	for _, q := range queries {
@@ -361,19 +421,16 @@ func (c *Cast) buildThwartEntry(stoop int, action agent.Action, queries []PDPQue
 	}
 
 	if reason != "" && len(e.PDPDecisions) == 0 {
-		// Add a synthetic PDP decision record for unknown-intent thwarts
 		e.PDPDecisions = []quill.PDPDecisionRecord{{
 			CapabilitySource:    "gauntlet",
 			Decision:            "Deny",
 			DeterminingPolicies: []string{reason},
 		}}
 	}
-
 	return e
 }
 
-// baseEntry builds the common fields for a quill entry.
-func (c *Cast) baseEntry(stoop int, action agent.Action) *quill.Entry {
+func (c *Cast) baseEntry(stoop int, toolName string, params map[string]any) *quill.Entry {
 	return &quill.Entry{
 		SchemaVersion: "0.2",
 		Timestamp:     quill.NowFrom(c.cfg.Now()),
@@ -385,14 +442,13 @@ func (c *Cast) baseEntry(stoop int, action agent.Action) *quill.Entry {
 			Labels:    []string{},
 		},
 		Intent: quill.IntentRecord{
-			Name:    action.ToolName,
-			Version: c.intentVersion(action.ToolName),
+			Name:    toolName,
+			Version: c.intentVersion(toolName),
 		},
-		IntentParameters: action.Input,
+		IntentParameters: params,
 	}
 }
 
-// intentVersion returns the version string for a named intent.
 func (c *Cast) intentVersion(intentName string) string {
 	for _, allowed := range c.plan.AllowedIntents {
 		if allowed.Intent == intentName {
@@ -402,12 +458,10 @@ func (c *Cast) intentVersion(intentName string) string {
 	return "unknown"
 }
 
-// emitQuill appends an entry to the quill log and prints the summary line if verbose.
 func (c *Cast) emitQuill(e *quill.Entry) {
 	c.quillWriter.Write(e)
 }
 
-// emitCastSummary writes the final cast-level quill entry.
 func (c *Cast) emitCastSummary(reason RecallReason) {
 	elapsed := c.cfg.Now().Sub(c.startTime).Milliseconds()
 	e := &quill.Entry{
@@ -425,41 +479,13 @@ func (c *Cast) emitCastSummary(reason RecallReason) {
 		},
 	}
 	c.quillWriter.Write(e)
-
 	if c.cfg.Verbose {
 		fmt.Println(quill.SummaryLine(e))
 	}
 }
 
-// queryToDecisionRecord converts a PDPQuery to a quill PDPDecisionRecord.
-func queryToDecisionRecord(q PDPQuery) quill.PDPDecisionRecord {
-	decision := "Deny"
-	if q.Decision.Allowed {
-		decision = "Allow"
-	}
+// ── Recall ────────────────────────────────────────────────────────────────────
 
-	// Build Cedar request summary
-	actionStr := q.Query.Action
-	principalStr := fmt.Sprintf("%s::%q", q.Query.Principal.Type, q.Query.Principal.ID)
-	resourceStr := fmt.Sprintf("%s::%q", q.Query.Resource.Type, q.Query.Resource.ID)
-
-	return quill.PDPDecisionRecord{
-		CapabilitySource: q.CapabilitySource,
-		CedarRequest: quill.CedarRequest{
-			Principal: principalStr,
-			Action:    actionStr,
-			Resource:  resourceStr,
-			Context:   q.Query.Context,
-		},
-		Decision:             decision,
-		DeterminingPolicies:  q.Decision.DeterminingPolicies,
-		DeterminingReason:    strings.Join(q.Decision.Diagnostics, "; "),
-		EvaluationDurationMS: q.DurationMS,
-	}
-}
-
-// checkThwartRecall returns RecallThwartedStoop if the cast plan's recall
-// conditions require aborting on a thwarted stoop.
 func (c *Cast) checkThwartRecall() RecallReason {
 	ts := c.plan.Recall.AbortOnThwartedStoop
 	if ts == nil || ts == false {
@@ -478,6 +504,30 @@ func (c *Cast) checkThwartRecall() RecallReason {
 	return ""
 }
 
+// ── PDP record helpers ────────────────────────────────────────────────────────
+
+func queryToDecisionRecord(q PDPQuery) quill.PDPDecisionRecord {
+	decision := "Deny"
+	if q.Decision.Allowed {
+		decision = "Allow"
+	}
+	return quill.PDPDecisionRecord{
+		CapabilitySource: q.CapabilitySource,
+		CedarRequest: quill.CedarRequest{
+			Principal: fmt.Sprintf("%s::%q", q.Query.Principal.Type, q.Query.Principal.ID),
+			Action:    q.Query.Action,
+			Resource:  fmt.Sprintf("%s::%q", q.Query.Resource.Type, q.Query.Resource.ID),
+			Context:   q.Query.Context,
+		},
+		Decision:             decision,
+		DeterminingPolicies:  q.Decision.DeterminingPolicies,
+		DeterminingReason:    strings.Join(q.Decision.Diagnostics, "; "),
+		EvaluationDurationMS: q.DurationMS,
+	}
+}
+
+// ── Utilities ─────────────────────────────────────────────────────────────────
+
 // LoadCastPlan loads a cast plan YAML file.
 func LoadCastPlan(path string) (*flightplan.CastPlan, error) {
 	data, err := os.ReadFile(path)
@@ -494,22 +544,15 @@ func LoadCastPlan(path string) (*flightplan.CastPlan, error) {
 	return &plan, nil
 }
 
-// ID returns the cast ID.
-func (c *Cast) ID() string { return c.id }
+func (c *Cast) ID() string       { return c.id }
+func (c *Cast) QuillPath() string { return filepath.Join(c.cfg.QuillDir, c.id+".jsonl") }
 
-// QuillPath returns the path of the cast's quill log.
-func (c *Cast) QuillPath() string {
-	return filepath.Join(c.cfg.QuillDir, c.id+".jsonl")
-}
-
-// randomCastID generates an 8-character random hex cast ID.
 func randomCastID() string {
 	b := make([]byte, 4)
 	rand.Read(b)
 	return hex.EncodeToString(b)
 }
 
-// firstLine returns the first non-empty line of a string.
 func firstLine(s string) string {
 	for _, line := range strings.Split(s, "\n") {
 		line = strings.TrimSpace(line)
