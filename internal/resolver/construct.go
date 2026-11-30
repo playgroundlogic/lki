@@ -3,6 +3,7 @@ package resolver
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -125,8 +126,7 @@ func commandArguments(s *spec.Spec, impl *spec.Implementation, params map[string
 				if strings.ContainsRune(value, 0) {
 					err = fmt.Errorf("NUL in parameter %q", param)
 				}
-				typ := types[param]
-				if strings.Contains(typ, "FilePath@") || strings.Contains(typ, "URL@") {
+				if typ := types[param]; strings.Contains(typ, "FilePath@") || strings.Contains(typ, "URL@") {
 					if strings.IndexFunc(value, unicode.IsControl) >= 0 {
 						err = fmt.Errorf("control character in parameter %q", param)
 					}
@@ -159,6 +159,10 @@ func commandArguments(s *spec.Spec, impl *spec.Implementation, params map[string
 				return mark(joinList(value, separator))
 			}
 			if _, attr := splitAttr(name); attr != "" {
+				if typ := types[param]; (strings.Contains(typ, "FilePath@") || strings.Contains(typ, "URL@")) &&
+					strings.IndexFunc(toString(value), unicode.IsControl) >= 0 {
+					err = fmt.Errorf("control character in parameter %q", param)
+				}
 				return mark(accessAttr(value, attr))
 			}
 			return mark(toString(value))
@@ -204,6 +208,9 @@ func commandArguments(s *spec.Spec, impl *spec.Implementation, params map[string
 		})
 		if !optionsEnded && strings.HasPrefix(arg, "\x00") && strings.HasPrefix(args[i], "-") {
 			return nil, false, fmt.Errorf("parameter value starts with a hyphen before the option terminator")
+		}
+		if i == 1 && filepath.Base(args[0]) == "find" && argumentMarker.MatchString(arg) && (args[i] == "!" || args[i] == "(") {
+			return nil, false, fmt.Errorf("find starting path must not be an expression token")
 		}
 	}
 	return args, false, nil
