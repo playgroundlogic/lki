@@ -2,6 +2,7 @@ package flightplan_test
 
 import (
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/playgroundlogic/lki/internal/flightplan"
@@ -10,16 +11,12 @@ import (
 
 func specsDir(t *testing.T) string {
 	t.Helper()
-	_, thisFile, _, _ := runtimeCallerHelper()
+	_, thisFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller failed")
+	}
 	root := filepath.Join(filepath.Dir(thisFile), "..", "..")
 	return filepath.Join(root, "specs", "cli")
-}
-
-// runtimeCallerHelper wraps runtime.Caller for use in helper functions.
-func runtimeCallerHelper() (uintptr, string, int, bool) {
-	// We need runtime.Caller — import it explicitly.
-	// Use the testdataDir helper to get the root.
-	return 0, "/Users/scttfrdmn/src/lki/internal/flightplan/matching_test.go", 0, true
 }
 
 func loadSpec(t *testing.T, intent string) *spec.Spec {

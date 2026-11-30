@@ -14,12 +14,10 @@ func compileExample(t *testing.T, fixtureName string) *flightplan.CastPlan {
 	if err != nil {
 		t.Fatalf("LoadFile(%s): %v", fixtureName, err)
 	}
-	_, thisFile, _, _ := runtimeCallerHelper()
-	root := filepath.Join(filepath.Dir(thisFile), "..", "..")
-	specsDir := filepath.Join(root, "specs", "cli")
+	sd := specsDir(t)
 
 	plan, err := flightplan.Compile(fp, flightplan.CompileConfig{
-		SpecsDir:        specsDir,
+		SpecsDir:        sd,
 		CompilerVersion: "test",
 	})
 	if err != nil {
@@ -207,10 +205,8 @@ func TestCompileDeterministic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, thisFile, _, _ := runtimeCallerHelper()
-	root := filepath.Join(filepath.Dir(thisFile), "..", "..")
-	specsDir := filepath.Join(root, "specs", "cli")
-	cfg := flightplan.CompileConfig{SpecsDir: specsDir, CompilerVersion: "test"}
+	sd := specsDir(t)
+	cfg := flightplan.CompileConfig{SpecsDir: sd, CompilerVersion: "test"}
 
 	p1, err := flightplan.Compile(fp, cfg)
 	if err != nil {
