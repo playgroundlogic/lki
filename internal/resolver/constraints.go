@@ -21,9 +21,22 @@ import (
 type constraintCheck func(string) error
 
 func checkResolverConstraints(s *spec.Spec, params map[string]any, workspace string) []ValidationError {
+	return checkConstraints(s, params, workspace, false)
+}
+
+// CheckRawPathConstraints checks rules that depend on the caller's original
+// spelling before a cast cleans paths for Cedar and execution.
+func CheckRawPathConstraints(s *spec.Spec, params map[string]any) []ValidationError {
+	return checkConstraints(s, params, "", true)
+}
+
+func checkConstraints(s *spec.Spec, params map[string]any, workspace string, rawPathsOnly bool) []ValidationError {
 	var failures []ValidationError
 	for _, entries := range s.Spec.ResolverConstraints {
 		for _, entry := range entries {
+			if rawPathsOnly && !rawPathRule(entry.Rule) {
+				continue
+			}
 			report := func(err error) {
 				failures = append(failures, ValidationError{Parameter: entry.Parameter, Message: err.Error()})
 			}
@@ -64,7 +77,23 @@ func checkResolverConstraints(s *spec.Spec, params map[string]any, workspace str
 	return failures
 }
 
-const encodingRule = "must decode successfully using encoding when content is string"
+func rawPathRule(rule string) bool {
+	switch rule {
+	case shellPathRule, shellPathsRule, shellListedPathRule, traversePathRule, traversePathsRule:
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	encodingRule        = "must decode successfully using encoding when content is string"
+	shellPathRule       = "no shell metacharacters in path string"
+	shellPathsRule      = "no shell metacharacters in path strings"
+	shellListedPathRule = "no shell metacharacters ($, `, ;, |, &, <, >, *, ?, [, newline) in path strings"
+	traversePathRule    = "path with .. components rejected unless explicit policy permits"
+	traversePathsRule   = "paths with .. components rejected unless explicit policy permits traversal"
+)
 
 var permissionDigits = regexp.MustCompile("^[0-7]{3,4}$")
 var byteQuantity = regexp.MustCompile("^([0-9]+(?:\\.[0-9]+)?) *(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)?$")
@@ -75,11 +104,9 @@ func resolverConstraint(rule string, params map[string]any, workspace string) co
 	var valid func(string) bool
 	path := func(value string) string { return constraintPath(value, workspace) }
 	switch rule {
-	case "no shell metacharacters ($, \x60, ;, |, &, <, >, *, ?, [, newline) in path strings",
-		"no shell metacharacters in path string", "no shell metacharacters in path strings":
+	case shellPathRule, shellPathsRule, shellListedPathRule:
 		valid = func(value string) bool { return !strings.ContainsAny(value, ";|&<>$\x60(){}\\!#*?[]\r\n") }
-	case "path with .. components rejected unless explicit policy permits",
-		"paths with .. components rejected unless explicit policy permits traversal":
+	case traversePathRule, traversePathsRule:
 		valid = func(value string) bool {
 			for _, component := range strings.Split(filepath.ToSlash(value), "/") {
 				if component == ".." {

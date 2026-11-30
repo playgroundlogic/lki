@@ -149,6 +149,11 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 		}, c.checkThwartRecall(), nil
 	}
 
+	if failures := resolver.CheckRawPathConstraints(intentSpec, params); len(failures) != 0 {
+		validation := resolver.ValidationResult{Errors: failures}
+		return c.rejectRequest(toolName, params, validation.Error(), start), "", nil
+	}
+
 	// Canonicalize FilePath parameters ONCE, before both policy evaluation and
 	// execution. This closes F-053 (FilePath portion): Cedar evaluates the same
 	// canonical path that the resolver executes against.
@@ -162,12 +167,7 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 	if err != nil {
 		var rej *RequestError
 		if errors.As(err, &rej) {
-			e := c.buildRejectEntry(c.stoopCounter, toolName, params, rej.Reason, start)
-			c.emitQuill(e)
-			if c.cfg.Verbose {
-				fmt.Println(quill.SummaryLine(e))
-			}
-			return StoopResult{Rejected: true, RejectReason: rej.Reason, QuillEntry: e}, "", nil
+			return c.rejectRequest(toolName, params, rej.Reason, start), "", nil
 		}
 		return StoopResult{}, "", fmt.Errorf("buildPDPQueries(%s): %w", toolName, err)
 	}
@@ -229,6 +229,15 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 		ExecError:  execResult.Error,
 		QuillEntry: e,
 	}, recall, nil
+}
+
+func (c *Cast) rejectRequest(toolName string, params map[string]any, reason string, start time.Time) StoopResult {
+	e := c.buildRejectEntry(c.stoopCounter, toolName, params, reason, start)
+	c.emitQuill(e)
+	if c.cfg.Verbose {
+		fmt.Println(quill.SummaryLine(e))
+	}
+	return StoopResult{Rejected: true, RejectReason: reason, QuillEntry: e}
 }
 
 // ReportUsage adds one model turn's usage to the cast total and checks it
