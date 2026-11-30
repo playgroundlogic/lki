@@ -190,6 +190,32 @@ when { resource.canonical like "*/explicit.txt" };
 	}
 }
 
+func TestFilePathExistenceRequiresAnObservation(t *testing.T) {
+	s := loadSpec(t, "read_file")
+	dir := t.TempDir()
+	loop := filepath.Join(dir, "loop")
+	if err := os.Symlink("loop", loop); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		path string
+		want any
+	}{
+		{dir, true},
+		{filepath.Join(dir, "missing"), false},
+		{loop, nil},
+	} {
+		queries, err := cast.BuildPDPQueriesExported(s, map[string]any{"path": tt.path}, "agent", nil, dir, "cast")
+		if err != nil || len(queries) != 1 {
+			t.Fatalf("%s: queries=%v err=%v", tt.path, queries, err)
+		}
+		got, present := queries[0].Query.Resource.Attributes["exists"]
+		if got != tt.want || present != (tt.want != nil) {
+			t.Errorf("%s: exists = %v (present=%v), want %v", tt.path, got, present, tt.want)
+		}
+	}
+}
+
 // TestEvaluation_AllowReadFile verifies that a filesystem read inside
 // the workspace is allowed by the read_file policies.
 func TestEvaluation_AllowReadFile(t *testing.T) {

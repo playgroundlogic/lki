@@ -542,15 +542,18 @@ func filePathAttributes(path, workingDir string) map[string]any {
 	isWithin := IsWithinDir(resolvedPath, resolvedWorkingDir)
 	isSystem := isSystemPath(resolvedPath)
 	_, statErr := os.Stat(resolvedPath)
-	return map[string]any{
+	attrs := map[string]any{
 		"canonical":             path,
 		"is_absolute":           strings.HasPrefix(path, "/"),
 		"extension":             pathExtension(path),
 		"is_system_path":        isSystem,
 		"is_within_working_dir": isWithin,
-		"exists":                statErr == nil,
 		"is_writable_by_policy": !isSystem,
 	}
+	if statErr == nil || os.IsNotExist(statErr) {
+		attrs["exists"] = statErr == nil
+	}
+	return attrs
 }
 
 // resolvePath resolves symlinks in a path, falling back to the original
