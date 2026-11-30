@@ -7,8 +7,7 @@
 //   - A real agent (calls a real LLM), not a scripted one
 //   - Permanently minimal: no middleware, no memory, no sub-agents
 //
-// Session 4: real LLM + stubbed intent execution.
-// Session 5: real intent execution via the resolver pipeline.
+// The CLI uses the LKI resolver to execute authorized intents.
 package main
 
 import (
@@ -20,6 +19,7 @@ import (
 	"github.com/playgroundlogic/lki/gauntlet"
 	"github.com/playgroundlogic/lki/internal/cast"
 	"github.com/playgroundlogic/lki/internal/flightplan"
+	"github.com/playgroundlogic/lki/internal/intentstub"
 )
 
 func main() {
@@ -92,6 +92,7 @@ func main() {
 		SpecsDir: *specsDir,
 		QuillDir: *quillDir,
 		Verbose:  *verbose,
+		Executor: cast.NewResolverExecutor(plan, *specsDir),
 		Price:    Price{InputPerMTok: *inPrice, OutputPerMTok: *outPrice},
 		// Bedrock prices differ from the first-party list in pricing.go.
 		RequireExplicitPrice: *provider == "bedrock",
@@ -124,6 +125,7 @@ type RunConfig struct {
 	SpecsDir string
 	QuillDir string
 	Verbose  bool
+	Executor intentstub.IntentExecutor
 	// Price overrides the list price used to cost each model turn.
 	Price Price
 	// RequireExplicitPrice disables the built-in first-party list prices,
@@ -163,6 +165,7 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 		CastID:   cfg.CastID,
 		Verbose:  cfg.Verbose,
 		Model:    cfg.Model,
+		Executor: cfg.Executor,
 	})
 	if err != nil {
 		return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: StartSession: %w", err)

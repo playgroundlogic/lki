@@ -43,8 +43,8 @@ type Config struct {
 	// Default: ".lki/quills"
 	QuillDir string
 
-	// Executor handles (stubbed) intent execution.
-	// Default: intentstub.StubExecutor
+	// Executor handles authorized intent execution. The CLI supplies a resolver.
+	// If unset, embedded callers receive the stub executor.
 	Executor intentstub.IntentExecutor
 
 	// Now returns the current time. Injectable for testing.

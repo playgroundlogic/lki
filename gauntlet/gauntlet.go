@@ -29,9 +29,7 @@ type SessionConfig struct {
 	// CastID overrides the random cast ID (useful for tests and demos).
 	CastID string
 
-	// Executor overrides the default StubExecutor (useful for tests).
-	// Defaults to intentstub.StubExecutor in Session 3; replaced by real
-	// resolver in Session 5.
+	// Executor handles authorized intents. If unset, the session uses a stub.
 	Executor intentstub.IntentExecutor
 
 	// Now overrides the time source (injectable for tests).
