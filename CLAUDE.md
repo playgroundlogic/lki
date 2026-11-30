@@ -20,8 +20,8 @@ project. Read it first; it tells you what to read next.
 | Add a new finding | Open an issue with the **Finding** template; see "Project tracking" below |
 | Add a design doc, or unsure where a new doc goes | [DOC_ORGANIZATION.md](DOC_ORGANIZATION.md) |
 | Implement any tool | [TOOLING.md](TOOLING.md) for layout, conventions, and dependencies |
-| Implement `cedar-from-lki` | [cmd/cedar-from-lki/README.md](cmd/cedar-from-lki/README.md), Chapter 9 of format spec, both v2.0.0 projections under [projections/](projections/) |
-| Implement `lki-validate` | [cmd/lki-validate/README.md](cmd/lki-validate/README.md) and the full format spec |
+| Work on `cedar-from-lki` | [cmd/cedar-from-lki/README.md](cmd/cedar-from-lki/README.md), Chapter 9 of format spec, v2.0.0 projections under [projections/](projections/) |
+| Work on `lki-validate` | [cmd/lki-validate/README.md](cmd/lki-validate/README.md) and the full format spec |
 | Implement `lki-migrate` | [cmd/lki-migrate/README.md](cmd/lki-migrate/README.md) and [migrations/v0.1-to-v0.2.md](migrations/v0.1-to-v0.2.md) |
 | Work on flight plan compiler | [design/flight-plan-format-draft.md](design/flight-plan-format-draft.md) and [cmd/flightplan-compile/README.md](cmd/flightplan-compile/README.md) |
 | Work on the gauntlet / Surface A | [design/agent-integration-contract-draft.md](design/agent-integration-contract-draft.md) and [gauntlet/gauntlet.go](gauntlet/gauntlet.go) |
@@ -261,7 +261,7 @@ understand the contract and build their own.
 
 LKI lives in an ecosystem of related Playground Logic projects:
 
-- **agenkit** ([github.com/playgroundlogic/agenkit](https://github.com/playgroundlogic/agenkit)) — the agent runtime. LKIAgent + CedarMiddleware are the Tier 1 integration; built in the agenkit repo targeting the Surface A contract.
+- **agenkit** — the agent runtime. LKIAgent + CedarMiddleware are the Tier 1 integration; built in the agenkit repo targeting the Surface A contract.
 - **attest** ([github.com/provabl/attest](https://github.com/provabl/attest)) — compliance compiler with Cedar runtime enforcement. Shares architectural DNA with LKI (Cedar projection patterns, policy templates).
 - **queryabl** ([github.com/playgroundlogic/queryabl](https://github.com/playgroundlogic/queryabl)) — coordinate-native data platform. LKI's quill log is natural input; gap not yet bridged.
 - **endless** — temporal/episodic memory for agents. LKI provides single-invocation quills; endless provides cross-time persistence.

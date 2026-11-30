@@ -14,6 +14,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"github.com/playgroundlogic/lki/internal/version"
 	"os"
 
 	"github.com/playgroundlogic/lki/gauntlet"
@@ -23,6 +24,7 @@ import (
 )
 
 func main() {
+	showVersion := flag.Bool("version", false, "Print tool and LKI format versions")
 	planPath := flag.String("plan", "", "Path to compiled cast plan YAML (required)")
 	model := flag.String("model", "", "Override the cast plan's bird (LLM model identifier)")
 	specsDir := flag.String("specs-dir", "", "LKI specs directory (default: ./specs/cli)")
@@ -45,6 +47,10 @@ func main() {
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+	if *showVersion {
+		version.Print("lki-agent")
+		return
+	}
 
 	if *planPath == "" {
 		fmt.Fprintln(os.Stderr, "lki-agent: --plan is required")

@@ -89,7 +89,7 @@ func SelectImplementation(s *spec.Spec, params map[string]any) (*spec.Implementa
 
 // isShellBuiltin returns true for tool names that are shell built-ins or
 // virtual tool identifiers in v0.2 specs (e.g. "write" in write_file).
-// These are executed via sh -c. See F-035 (shell built-ins) and F-052.
+// These are executed via sh -c. See F-035 (shell built-ins) and F-055.
 func isShellBuiltin(tool string) bool {
 	builtins := map[string]bool{
 		"write":  true, // write_file's virtual tool

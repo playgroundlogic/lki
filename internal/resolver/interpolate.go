@@ -759,7 +759,7 @@ func keys(m map[string]any) []string {
 
 // NeedsShell returns true if a command string requires shell execution
 // (contains shell metacharacters that can't be expressed as pure argv).
-// See F-052 for why some LKI specs require this.
+// See F-055 for why some LKI specs require this.
 func NeedsShell(cmd string) bool {
 	shellMeta := []string{"&&", "||", ";", ">>", ">", "<", "|", "$(", "${", "&", "`"}
 	for _, m := range shellMeta {

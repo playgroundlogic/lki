@@ -17,11 +17,9 @@ gauntlet quills --cast <cast-id>       # Show quills for a cast
 
 ## Agent and executor
 
-The CLI drives a **scripted agent** (a predetermined tool-call sequence
-from `--script`), and intent execution uses the **stub executor**
-(canned results; no commands run). For an LLM-driven cast, use
-[`lki-agent`](../lki-agent/). Wiring the real resolver is tracked in
-[#41](https://github.com/playgroundlogic/lki/issues/41); whether this CLI gets an LLM driver is [#66](https://github.com/playgroundlogic/lki/issues/66).
+The CLI reads a predetermined tool-call sequence from `--script`.
+The resolver executes each intent that Cedar allows. For an LLM-driven
+cast, use [`lki-agent`](../lki-agent/).
 
 ## Cast plan
 

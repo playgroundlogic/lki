@@ -11,6 +11,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/playgroundlogic/lki/internal/version"
 	"os"
 	"path/filepath"
 
@@ -32,8 +33,13 @@ func main() {
 		fs.PrintDefaults()
 	}
 
+	showVersion := fs.Bool("version", false, "Print tool and LKI format versions")
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		os.Exit(1)
+	}
+	if *showVersion {
+		version.Print("lki-validate")
+		return
 	}
 
 	args := fs.Args()

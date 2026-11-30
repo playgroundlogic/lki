@@ -37,11 +37,9 @@ jobs:
         run: go test ./...
 
   # Runs the suite with TMPDIR under a directory whose name contains a
-  # space. Non-blocking until TestDemoScenario_WithRealResolver passes in
-  # this environment; then remove continue-on-error.
+  # space.
   test-tmpdir-with-space:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

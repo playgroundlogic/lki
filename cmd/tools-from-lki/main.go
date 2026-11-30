@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/playgroundlogic/lki/internal/version"
 	"os"
 	"path/filepath"
 	"sort"
@@ -35,8 +36,13 @@ func main() {
 		fs.PrintDefaults()
 	}
 
+	showVersion := fs.Bool("version", false, "Print tool and LKI format versions")
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		os.Exit(2)
+	}
+	if *showVersion {
+		version.Print("tools-from-lki")
+		return
 	}
 
 	if *specsDir == "" && *castPlan == "" {

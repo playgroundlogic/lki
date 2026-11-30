@@ -7,13 +7,12 @@ under Cedar policy enforcement with a complete audit trail.
 - A real LLM (Claude) makes decisions autonomously
 - Cedar policy evaluates every tool call before execution
 - Real commands execute; files are actually transformed
-- Every action is recorded in an immutable audit log (quill)
+- Every action is recorded in an content-addressed audit log (quill)
 
 **Current limitations (see findings for details):**
 - No OS-level execution sandboxing (F-051) — rely on policy-time authorization
-- Some intents use shell execution internally (F-052) — write_file, commit_changes
+- Some intents use shell execution internally (F-055) — write_file, commit_changes
 - POSIX-only; macOS and Linux tested (F-045 — Windows unbuilt)
-- URL canonicalization not yet implemented (F-053 URL portion)
 
 ---
 
@@ -38,10 +37,11 @@ mkdir -p $DEMO_WORKSPACE/configs
 cp demo/configs/*.json $DEMO_WORKSPACE/configs/
 
 # Initialize a git repo in the workspace
-git -C $DEMO_WORKSPACE init
+git -C "$DEMO_WORKSPACE" init -b main
 git -C $DEMO_WORKSPACE config user.email "demo@lki.test"
 git -C $DEMO_WORKSPACE config user.name "LKI Demo"
-git -C $DEMO_WORKSPACE commit --allow-empty -m "Initial commit"
+git -C "$DEMO_WORKSPACE" add -- configs
+git -C "$DEMO_WORKSPACE" commit -m "Add demo JSON configs"
 ```
 
 ## Step 1: Compile the flight plan
@@ -183,7 +183,7 @@ You write:          flight-plan.yaml (25 lines)
                           ↓
 flightplan-compile  →  cast.yaml (Cedar policies + runtime spec)
                           ↓
-lki-agent           →  drives Claude via Anthropic SDK
+lki-agent           →  drives Claude via the Anthropic API or Amazon Bedrock
                           ↓
 gauntlet (Surface A) →  evaluates every stoop via Cedar PDP
                        →  executes permitted commands via resolver

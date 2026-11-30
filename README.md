@@ -34,6 +34,17 @@ Each intent has a frozen v1.0.0 form (v0.1 format) alongside its v2.0.0 form (v0
 
 All seven v2.0.0 intents have generated Cedar projections under [projections/](projections/), demonstrating the three-tier policy structure (safety floor, baseline, tenant template).
 
+## Tools and demo
+
+The tools under [cmd/](cmd/) validate specs, generate Cedar policies and model tool
+definitions, compile flight plans, and run casts. The [gauntlet CLI](cmd/gauntlet/)
+runs scripted casts and reads quills, and the [reference agent](cmd/lki-agent/)
+runs LLM-driven casts. Both execute authorized intents through the resolver.
+The [migration command](cmd/lki-migrate/) is a stub.
+
+The [JSON-to-YAML demo](demo/) shows a cast from policy compilation through
+filesystem changes, a Git commit, and audit verification.
+
 ## License
 
 Apache 2.0. See [LICENSE](LICENSE).
