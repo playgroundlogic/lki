@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/bedrock"
 	"github.com/anthropics/anthropic-sdk-go/option"
+	"github.com/aws/aws-sdk-go-v2/config"
 )
 
 // LLM is the minimal interface between the agent loop and an LLM backend.
@@ -86,10 +88,71 @@ func NewAnthropicLLM() *AnthropicLLM {
 	return &AnthropicLLM{messages: &c.Messages, modelID: func(m string) string { return m }}
 }
 
-// NewBedrockLLM uses Claude in Amazon Bedrock through the SDK's Mantle
-// client. Empty region and profile fall back to AWS_REGION and the default
-// AWS credential chain.
-func NewBedrockLLM(ctx context.Context, region, profile string) (*AnthropicLLM, error) {
+// NewBedrockRuntimeLLM uses Claude on Amazon Bedrock's bedrock-runtime
+// endpoint (InvokeModel with the Messages request body), signed with the
+// AWS credential chain. Current Claude models are invoked there through an
+// inference profile, so model IDs become "<scope>.anthropic.<model>".
+// inferenceProfile is the scope (us, eu, apac, jp, au or global); empty
+// derives it from the region (us-* → us, eu-* → eu). Empty region and
+// awsProfile fall back to AWS_REGION and the default credential chain.
+func NewBedrockRuntimeLLM(ctx context.Context, region, awsProfile, inferenceProfile string) (*AnthropicLLM, error) {
+	if region == "" {
+		region = os.Getenv("AWS_REGION")
+	}
+	scope, err := bedrockScope(inferenceProfile, region)
+	if err != nil {
+		return nil, err
+	}
+	var opts []func(*config.LoadOptions) error
+	if region != "" {
+		opts = append(opts, config.WithRegion(region))
+	}
+	if awsProfile != "" {
+		opts = append(opts, config.WithSharedConfigProfile(awsProfile))
+	}
+	cfg, err := config.LoadDefaultConfig(ctx, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("AWS config: %w", err)
+	}
+	c := anthropic.NewClient(bedrock.WithConfig(cfg))
+	return &AnthropicLLM{messages: &c.Messages, modelID: func(m string) string { return BedrockInferenceProfileID(m, scope) }}, nil
+}
+
+// bedrockScope resolves the inference-profile scope: an explicit value, or
+// the geography of the AWS region.
+func bedrockScope(explicit, region string) (string, error) {
+	switch explicit {
+	case "us", "eu", "apac", "jp", "au", "global":
+		return explicit, nil
+	case "":
+	default:
+		return "", fmt.Errorf("unknown --bedrock-inference-profile %q (want us, eu, apac, jp, au or global)", explicit)
+	}
+	switch {
+	case strings.HasPrefix(region, "us-"):
+		return "us", nil
+	case strings.HasPrefix(region, "eu-"):
+		return "eu", nil
+	}
+	return "", fmt.Errorf("can't derive a Bedrock inference profile from region %q; pass --bedrock-inference-profile", region)
+}
+
+// BedrockInferenceProfileID maps a Claude model ID to its bedrock-runtime
+// inference profile ID ("us.anthropic.claude-sonnet-5-5"). IDs already in a
+// Bedrock form pass through unchanged.
+func BedrockInferenceProfileID(model, scope string) string {
+	if strings.HasPrefix(model, "anthropic.") || strings.Contains(model, ".anthropic.") || strings.HasPrefix(model, "arn:") {
+		return model
+	}
+	return scope + ".anthropic." + model
+}
+
+// NewBedrockMantleLLM uses Claude in Amazon Bedrock, the Messages API on the
+// bedrock-mantle endpoint, through the SDK's Mantle client. The account must
+// have Claude in Amazon Bedrock enabled; model IDs are "anthropic.<model>".
+// Empty region and profile fall back to AWS_REGION and the default AWS
+// credential chain.
+func NewBedrockMantleLLM(ctx context.Context, region, profile string) (*AnthropicLLM, error) {
 	return newBedrockLLM(ctx, bedrock.MantleClientConfig{AWSRegion: region, AWSProfile: profile})
 }
 
@@ -101,8 +164,8 @@ func newBedrockLLM(ctx context.Context, cfg bedrock.MantleClientConfig, opts ...
 	return &AnthropicLLM{messages: &c.Messages, modelID: BedrockModelID}, nil
 }
 
-// BedrockModelID maps a Claude model ID to its Bedrock form by adding the
-// "anthropic." prefix. IDs already in a Bedrock form (prefixed, a
+// BedrockModelID maps a Claude model ID to its Claude in Amazon Bedrock
+// (Mantle) form by adding the "anthropic." prefix. IDs already in a Bedrock form (prefixed, a
 // cross-region inference profile such as "us.anthropic...", or an ARN)
 // pass through unchanged.
 func BedrockModelID(model string) string {
