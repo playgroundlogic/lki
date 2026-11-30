@@ -39,6 +39,11 @@ type SessionConfig struct {
 
 	// Verbose: if true, print quill summary lines to stdout per stoop.
 	Verbose bool
+
+	// Model is the LLM model the framework's agent runs. It is recorded in
+	// every quill entry as a "model:<id>" principal label, next to the
+	// plan's "bird:<id>". Leave empty if the agent is not an LLM.
+	Model string
 }
 
 // Session is a live LKI session. Obtain from StartSession; use with Stoop.
@@ -144,6 +149,7 @@ func StartSession(cfg SessionConfig) (*Session, error) {
 		Executor: cfg.Executor,
 		Now:      cfg.Now,
 		Verbose:  cfg.Verbose,
+		Model:    cfg.Model,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("StartSession: %w", err)
