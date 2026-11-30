@@ -9,7 +9,8 @@ import (
 // ResolvedCommand is the fully-constructed command ready for execution.
 type ResolvedCommand struct {
 	// Args is the command argv (index 0 is the executable).
-	// When IsShell is true, this is ["sh", "-c", <shell_string>].
+	// When IsShell is true, this begins with ["sh", "-c", <shell_string>]
+	// and may include an argument zero followed by bound parameter values.
 	Args []string
 	// IsShell is true when the command requires shell execution.
 	// Set when the template contains shell metacharacters.

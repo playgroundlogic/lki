@@ -41,7 +41,13 @@ func CanonicalizeFilePaths(s *spec.Spec, params map[string]any, workspaceDir str
 				result[p.Name] = canonicalizePath(s, workspaceDir)
 			}
 		case isFilePathListType(p.Type):
-			result[p.Name] = canonicalizePathList(val, workspaceDir)
+			base := workspaceDir
+			if s.Spec.Intent == "commit_changes" && p.Name == "paths" {
+				if repo, ok := params["repository_path"].(string); ok && repo != "" {
+					base = canonicalizePath(repo, workspaceDir)
+				}
+			}
+			result[p.Name] = canonicalizePathList(val, base)
 		}
 	}
 

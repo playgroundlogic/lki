@@ -2,9 +2,12 @@ package cast
 
 import (
 	"fmt"
+	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/playgroundlogic/lki/internal/pdp"
 	"github.com/playgroundlogic/lki/internal/spec"
@@ -73,8 +76,8 @@ func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, 
 		}
 		// Strip port from host if present (e.g. "api.example.com:443" → "api.example.com")
 		hostOnly := host
-		if i := strings.Index(host, ":"); i > 0 {
-			hostOnly = host[:i]
+		if name, _, err := net.SplitHostPort(host); err == nil {
+			hostOnly = name
 		}
 
 		// Resolve port
@@ -194,13 +197,42 @@ func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, 
 				}
 			}
 
+			repoPath = canonicalizePath(repoPath, plan.workingDir)
+			state, err := observeGit(repoPath)
+			if err != nil {
+				return nil, err
+			}
+			paths, err := gitPolicyPaths(repoPath, toolInput["paths"], state.staged)
+			if err != nil {
+				return nil, err
+			}
+			for i, path := range paths {
+				fileCtx := baseCtx(intentName, intentVersion, "implementation_detail")
+				fileCtx["recursive"] = false
+				fileCtx["follow_symlinks"] = false
+				queries = append(queries, PDPQuery{
+					CapabilitySource: fmt.Sprintf("state_mutation[%d].paths[%d]", smIdx, i),
+					Query: pdp.Query{
+						Principal: principal,
+						Action:    `Lki::Action::"Filesystem::Write"`,
+						Resource: pdp.Entity{
+							Type:       "Lki::FilePath",
+							ID:         path,
+							Attributes: filePathAttributes(path, plan.workingDir),
+						},
+						Context: fileCtx,
+					},
+				})
+			}
 			ctx := baseCtx(intentName, intentVersion, sm.Purpose)
 			ctx["operation"] = "commit" // git write = commit operation
 			ctx["visibility"] = sm.Visibility
 			ctx["durability"] = sm.Durability
 			ctx["reversibility"] = sm.Reversibility
-			ctx["message_subject_length"] = int64(50) // stub
-			ctx["files_affected_count"] = int64(1)    // stub
+			message, _ := toolInput["message"].(string)
+			subject, _, _ := strings.Cut(message, "\n")
+			ctx["message_subject_length"] = int64(utf8.RuneCountInString(strings.TrimSpace(subject)))
+			ctx["files_affected_count"] = int64(len(paths))
 
 			q := PDPQuery{
 				CapabilitySource: fmt.Sprintf("state_mutation[%d]", smIdx),
@@ -213,11 +245,11 @@ func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, 
 						Attributes: map[string]any{
 							"canonical_path":            repoPath,
 							"working_dir_rooted":        IsWithinDir(ResolvePath(repoPath), ResolvePath(plan.workingDir)),
-							"current_branch":            "main",
-							"has_uncommitted_changes":   true,
-							"is_detached_head":          false,
-							"has_in_progress_operation": false,
-							"remote_count":              int64(1),
+							"current_branch":            state.branch,
+							"has_uncommitted_changes":   state.hasChanges,
+							"is_detached_head":          state.detached,
+							"has_in_progress_operation": state.inProgress,
+							"remote_count":              state.remoteCount,
 						},
 					},
 					Context: ctx,
@@ -268,7 +300,7 @@ func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, 
 					ID:   p.Target,
 					Attributes: map[string]any{
 						"name":               p.Target,
-						"is_system_critical": false,
+						"is_system_critical": isSystemCriticalTool(p.Target),
 						"version_available":  "unknown",
 					},
 				},
@@ -332,6 +364,17 @@ func filesystemAction(operation string) string {
 		return "Filesystem::Execute"
 	default:
 		return "Filesystem::Read"
+	}
+}
+
+// Classify shipped CLI tools until the tool registry (#78) supplies this
+// attribute. Unknown tools conservatively receive the critical classification.
+func isSystemCriticalTool(tool string) bool {
+	switch tool {
+	case "git", "curl", "wget", "cat", "find", "ls", "rg", "grep", "rm", "mv", "mktemp", "mkdir", "chmod", "sync":
+		return false
+	default:
+		return true
 	}
 }
 
@@ -400,45 +443,7 @@ func firstStringValue(v any) string {
 
 // extractAttr tries to pull a URL attribute (host, port, scheme) from a URL string.
 func extractAttr(urlStr, attr string) string {
-	switch attr {
-	case "host":
-		// Basic URL host extraction: strip scheme and path
-		s := urlStr
-		if i := strings.Index(s, "://"); i >= 0 {
-			s = s[i+3:]
-		}
-		if i := strings.Index(s, "/"); i >= 0 {
-			s = s[:i]
-		}
-		// Strip port
-		if i := strings.LastIndex(s, ":"); i >= 0 {
-			s = s[:i]
-		}
-		return s
-	case "port":
-		s := urlStr
-		if i := strings.Index(s, "://"); i >= 0 {
-			s = s[i+3:]
-		}
-		if i := strings.Index(s, "/"); i >= 0 {
-			s = s[:i]
-		}
-		if i := strings.LastIndex(s, ":"); i >= 0 {
-			return s[i+1:]
-		}
-		if strings.HasPrefix(urlStr, "https://") {
-			return "443"
-		}
-		return "80"
-	case "scheme":
-		if i := strings.Index(urlStr, "://"); i >= 0 {
-			return urlStr[:i]
-		}
-		return "https"
-	case "canonical":
-		return urlStr
-	}
-	return urlStr
+	return spec.URLAttribute(urlStr, attr)
 }
 
 // resolveFilePaths returns the concrete file paths from a capability's paths field.
@@ -511,7 +516,6 @@ func toStringSlice(v any) []string {
 }
 
 // filePathAttributes returns observed attributes for a FilePath entity.
-// filePathAttributes returns observed attributes for a FilePath entity.
 // Resolves symlinks before comparison so macOS /var → /private/var paths
 // match correctly.
 func filePathAttributes(path, workingDir string) map[string]any {
@@ -520,13 +524,14 @@ func filePathAttributes(path, workingDir string) map[string]any {
 	resolvedWorkingDir := ResolvePath(workingDir)
 	isWithin := IsWithinDir(resolvedPath, resolvedWorkingDir)
 	isSystem := isSystemPath(resolvedPath)
+	_, statErr := os.Stat(resolvedPath)
 	return map[string]any{
 		"canonical":             path,
 		"is_absolute":           strings.HasPrefix(path, "/"),
 		"extension":             pathExtension(path),
 		"is_system_path":        isSystem,
 		"is_within_working_dir": isWithin,
-		"exists":                false, // stub: not doing fs calls in Session 3-4
+		"exists":                statErr == nil,
 		"is_writable_by_policy": !isSystem,
 	}
 }
@@ -635,23 +640,15 @@ func boolValue(v any) bool {
 
 // durationToSeconds converts a duration string like "30s" to seconds (int64).
 func durationToSeconds(s string) int64 {
-	s = strings.TrimSpace(s)
-	if strings.HasSuffix(s, "s") {
-		var n int64
-		fmt.Sscanf(s, "%d", &n)
-		return n
+	duration, err := time.ParseDuration(s)
+	if err != nil {
+		return 30
 	}
-	if strings.HasSuffix(s, "m") {
-		var n int64
-		fmt.Sscanf(s, "%d", &n)
-		return n * 60
+	seconds := duration / time.Second
+	if duration%time.Second > 0 {
+		seconds++
 	}
-	if strings.HasSuffix(s, "h") {
-		var n int64
-		fmt.Sscanf(s, "%d", &n)
-		return n * 3600
-	}
-	return 30 // default
+	return int64(seconds)
 }
 
 // evalRequiredIf evaluates a required_if expression against input params.

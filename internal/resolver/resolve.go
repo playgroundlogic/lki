@@ -76,7 +76,7 @@ func (r *Resolver) execute(intentName string, params map[string]any) (intentstub
 		paramsCopy[k] = v
 	}
 
-	validation := ValidateParameters(s, paramsCopy)
+	validation := validateParameters(s, paramsCopy, r.WorkspaceDir)
 	if !validation.Valid {
 		return intentstub.Result{
 			Error: fmt.Errorf("constraint_violation: %s", validation.Error()),

@@ -14,15 +14,8 @@ import (
 // that explain them. Remove an entry when its example starts matching;
 // the test fails on stale entries so the list stays accurate.
 var knownExampleFailures = map[string]string{
-	"commit_changes#2": "#96 mapping refs, #46 author_combined",
-	"fetch_url#1":      "#96 mapping refs",
-	"fetch_url#2":      "#46 header expansion",
-	"grep_files#0":     "#98 example contradicts intent, #96",
-	"grep_files#2":     "#98 example flag order, #96",
-	"grep_files#3":     "#96 mapping refs",
-	"list_directory#1": "#96 mapping refs",
-	"write_file#2":     "#96 mapping refs",
-	"write_file#3":     "#96 mapping refs",
+	"grep_files#0": "#98 example contradicts intent",
+	"grep_files#2": "#98 example flag order",
 }
 
 // TestExamplesResolveToExpectedCommand resolves every Chapter 13 example

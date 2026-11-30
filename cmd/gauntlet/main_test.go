@@ -84,6 +84,10 @@ func TestDemoScenario(t *testing.T) {
 	plan := compilePlan(t, "example1_json_to_yaml.yaml")
 
 	dir := t.TempDir()
+	if out, err := exec.Command("git", "-C", dir, "init", "-b", "main").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	plan.CedarPolicies.TenantTemplate = strings.ReplaceAll(plan.CedarPolicies.TenantTemplate, "/home/scott/src/configs-demo", dir)
 
 	// Write cast plan to temp file
 	castPlanPath := filepath.Join(dir, "cast.yaml")
@@ -97,19 +101,19 @@ func TestDemoScenario(t *testing.T) {
 	scriptPath := filepath.Join(dir, "script.json")
 	script := []map[string]any{
 		{"tool_name": "read_file", "input": map[string]any{
-			"path":     "/home/scott/src/configs-demo/configs/db.json",
+			"path":     filepath.Join(dir, "configs", "db.json"),
 			"encoding": "utf_8",
 			"max_size": "10MB",
 		}},
 		{"tool_name": "write_file", "input": map[string]any{
-			"path":    "/home/scott/src/configs-demo/configs/db.yaml",
+			"path":    filepath.Join(dir, "configs", "db.yaml"),
 			"content": "db:\n  host: localhost",
 		}},
 		{"tool_name": "remove_files", "input": map[string]any{
-			"paths": []string{"/home/scott/src/configs-demo/configs/db.json"},
+			"paths": []string{filepath.Join(dir, "configs", "db.json")},
 		}},
 		{"tool_name": "commit_changes", "input": map[string]any{
-			"repository_path": "/home/scott/src/configs-demo",
+			"repository_path": dir,
 			"message":         "Migrate configs to YAML",
 		}},
 	}
@@ -131,18 +135,18 @@ func TestDemoScenario(t *testing.T) {
 
 	actions := []agent.Action{
 		{ToolName: "read_file", Input: map[string]any{
-			"path":     "/home/scott/src/configs-demo/configs/db.json",
+			"path":     filepath.Join(dir, "configs", "db.json"),
 			"encoding": "utf_8", "max_size": "10MB",
 		}},
 		{ToolName: "write_file", Input: map[string]any{
-			"path":    "/home/scott/src/configs-demo/configs/db.yaml",
+			"path":    filepath.Join(dir, "configs", "db.yaml"),
 			"content": "db:\n  host: localhost",
 		}},
 		{ToolName: "remove_files", Input: map[string]any{
-			"paths": []string{"/home/scott/src/configs-demo/configs/db.json"},
+			"paths": []string{filepath.Join(dir, "configs", "db.json")},
 		}},
 		{ToolName: "commit_changes", Input: map[string]any{
-			"repository_path": "/home/scott/src/configs-demo",
+			"repository_path": dir,
 			"message":         "Migrate configs to YAML",
 		}},
 	}

@@ -2,6 +2,7 @@ package cast_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -105,21 +106,41 @@ func TestBuildPDPQueries_FetchURL(t *testing.T) {
 // StateMutation::Write::Git (and filesystem queries).
 func TestBuildPDPQueries_CommitChanges(t *testing.T) {
 	s := loadSpec(t, "commit_changes")
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "-C", repo, "init", "-b", "topic").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "already staged.txt"), []byte("staged"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", repo, "add", "--", "already staged.txt").CombinedOutput(); err != nil {
+		t.Fatalf("git add: %v: %s", err, out)
+	}
 	queries, err := cast.BuildPDPQueriesExported(s,
 		map[string]any{
-			"repository_path": "/home/agent/workspace/lki",
-			"message":         "test commit",
+			"repository_path": repo,
+			"message":         "test commit\n\nBody",
+			"paths":           []string{"explicit.txt"},
 		},
-		"agent-session-1", []string{}, "/home/agent/workspace", "sess-1",
+		"agent-session-1", []string{}, repo, "sess-1",
 	)
 	if err != nil {
 		t.Fatalf("BuildPDPQueries: %v", err)
 	}
 	foundGit := false
 	foundFS := false
+	stagedQueries := make(map[string]bool)
 	for _, q := range queries {
 		if strings.Contains(q.Query.Action, "StateMutation::Write::Git") {
 			foundGit = true
+			if q.Query.Resource.Attributes["current_branch"] != "topic" ||
+				q.Query.Context["message_subject_length"] != int64(11) ||
+				q.Query.Context["files_affected_count"] != int64(2) {
+				t.Errorf("unexpected Git query: %+v", q.Query)
+			}
+		}
+		if strings.Contains(q.CapabilitySource, ".paths[") {
+			stagedQueries[filepath.Base(q.Query.Resource.ID)] = true
 		}
 		if strings.Contains(q.Query.Action, "Filesystem::") {
 			foundFS = true
@@ -130,6 +151,42 @@ func TestBuildPDPQueries_CommitChanges(t *testing.T) {
 	}
 	if !foundFS {
 		t.Error("no Filesystem query found for commit_changes (it reads .git)")
+	}
+	if len(stagedQueries) != 2 || !stagedQueries["explicit.txt"] || !stagedQueries["already staged.txt"] {
+		t.Errorf("unexpected staged path queries: %v", stagedQueries)
+	}
+	schema, _ := loadPolicies(t, "commit_changes")
+	policies, err := pdp.LoadPolicies(`
+permit (principal, action, resource);
+forbid (principal, action == Lki::Action::"StateMutation::Write::Git", resource)
+when { resource.current_branch != "main" };
+forbid (principal, action == Lki::Action::"Filesystem::Write", resource)
+when { resource.canonical like "*/explicit.txt" };
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decisions, allowed, err := cast.EvaluateStoop(cast.NewCastForTest(schema, policies), queries)
+	if err != nil || allowed {
+		t.Fatalf("expected atomic denial, allowed=%v err=%v", allowed, err)
+	}
+	var deniedBranch, deniedPath bool
+	for _, decision := range decisions {
+		if decision.Decision.Allowed {
+			continue
+		}
+		deniedBranch = deniedBranch || decision.Query.Resource.Type == "Lki::GitRepository"
+		deniedPath = deniedPath || filepath.Base(decision.Query.Resource.ID) == "explicit.txt"
+	}
+	if !deniedBranch || !deniedPath {
+		t.Fatalf("expected branch and path denials, got branch=%v path=%v", deniedBranch, deniedPath)
+	}
+	_, err = cast.BuildPDPQueriesExported(s,
+		map[string]any{"repository_path": repo, "message": "subject", "paths": []string{"../outside"}},
+		"agent-session-1", nil, repo, "sess-1",
+	)
+	if err == nil {
+		t.Fatal("expected a Git path outside the repository to be rejected")
 	}
 }
 

@@ -3,7 +3,10 @@ package resolver
 import (
 	"fmt"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/playgroundlogic/lki/internal/spec"
 )
@@ -24,14 +27,10 @@ var DefaultEnv = []string{
 func BuildCommand(s *spec.Spec, impl *spec.Implementation, params map[string]any,
 	workspaceDir string, toolPath string) (*ResolvedCommand, error) {
 
-	// Interpolate the template. Template text is normalized before
-	// interpolation (see InterpolateTemplate), so interpolated values are
-	// inserted verbatim.
-	cmdStr, err := InterpolateTemplate(s, impl, params)
+	args, isShell, err := commandArguments(s, impl, params)
 	if err != nil {
 		return nil, fmt.Errorf("interpolate: %w", err)
 	}
-	cmdStr = strings.TrimSpace(cmdStr)
 
 	// Determine working directory
 	workDir := workspaceDir
@@ -40,20 +39,10 @@ func BuildCommand(s *spec.Spec, impl *spec.Implementation, params map[string]any
 		if err != nil {
 			return nil, fmt.Errorf("working_directory interpolation: %w", err)
 		}
-		workDir = strings.TrimSpace(wd)
-	}
-
-	// Build the argv
-	isShell := NeedsShell(cmdStr)
-
-	var args []string
-	if isShell {
-		// Command contains shell metacharacters — must use sh -c.
-		// See F-052: why some v0.2 specs require shell execution.
-		args = []string{"sh", "-c", cmdStr}
-	} else {
-		// Pure argv: tokenize the command string
-		args = BuildArgv(cmdStr)
+		if strings.IndexFunc(wd, unicode.IsControl) >= 0 {
+			return nil, fmt.Errorf("control character in working_directory")
+		}
+		workDir = wd
 	}
 
 	if len(args) == 0 {
@@ -62,6 +51,9 @@ func BuildCommand(s *spec.Spec, impl *spec.Implementation, params map[string]any
 
 	// Build environment: minimal allowlist (no parent env inheritance)
 	env := buildEnv(workDir)
+	if s != nil && s.Spec.Intent == "commit_changes" {
+		env = append(env, "GIT_LITERAL_PATHSPECS=1")
+	}
 
 	return &ResolvedCommand{
 		Args:         args,
@@ -72,6 +64,186 @@ func BuildCommand(s *spec.Spec, impl *spec.Implementation, params map[string]any
 		ToolName:     impl.Tool,
 		ExecPath:     toolPath,
 	}, nil
+}
+
+var commandReference = regexp.MustCompile(`\{([^{}]+)\}`)
+var argumentMarker = regexp.MustCompile("\x00([0-9]+)\x00")
+
+// commandArguments marks data references before parsing command syntax. Mapping
+// fragments come from the spec and may contain both syntax and data references.
+func commandArguments(s *spec.Spec, impl *spec.Implementation, params map[string]any) ([]string, bool, error) {
+	params = commandParameters(s, params)
+	types := make(map[string]string)
+	if s != nil {
+		for _, param := range s.Spec.Signature.Inputs {
+			types[param.Name] = param.Type
+		}
+	}
+	template, err := selectTemplate(impl.Template, params)
+	if err != nil {
+		return nil, false, err
+	}
+	mappings := make(map[string]string, len(impl.ParameterMapping))
+	headerMappings := make(map[string][]string)
+	for key, node := range impl.ParameterMapping {
+		headers, expanded, err := mappedHeaders(node, params)
+		if err != nil {
+			return nil, false, fmt.Errorf("parameter_mapping.%s: %w", key, err)
+		}
+		if expanded {
+			headerMappings[key] = headers
+			continue
+		}
+		value, err := evaluateMappingNode(node, params)
+		if err != nil {
+			return nil, false, fmt.Errorf("parameter_mapping.%s: %w", key, err)
+		}
+		mappings[key] = value
+	}
+	if strings.ContainsRune(template, 0) {
+		return nil, false, fmt.Errorf("NUL in command template")
+	}
+	var values []string
+	marker := func(value string) string {
+		values = append(values, value)
+		return "\x00" + strconv.Itoa(len(values)) + "\x00"
+	}
+	bind := func(fragment string) string {
+		if strings.ContainsRune(fragment, 0) {
+			err = fmt.Errorf("NUL in command template")
+			return ""
+		}
+		return commandReference.ReplaceAllStringFunc(fragment, func(match string) string {
+			ref, modifiers := splitModifier(match[1 : len(match)-1])
+			name, separator := splitListSep(ref)
+			param, _ := splitAttr(name)
+			value, present := params[param]
+			if !present {
+				return match
+			}
+			mark := func(value string) string {
+				if strings.ContainsRune(value, 0) {
+					err = fmt.Errorf("NUL in parameter %q", param)
+				}
+				typ := types[param]
+				if strings.Contains(typ, "FilePath@") || strings.Contains(typ, "URL@") {
+					if strings.IndexFunc(value, unicode.IsControl) >= 0 {
+						err = fmt.Errorf("control character in parameter %q", param)
+					}
+				}
+				for _, modifier := range strings.Split(modifiers, "|") {
+					modifier = strings.TrimSpace(modifier)
+					if modifier != "shell_quoted" && modifier != "shell_quoted_double" {
+						value = applyModifier(value, modifier)
+					}
+				}
+				return marker(value)
+			}
+			if separator == " " {
+				var words []string
+				switch list := value.(type) {
+				case []string:
+					for _, item := range list {
+						words = append(words, mark(item))
+					}
+				case []any:
+					for _, item := range list {
+						words = append(words, mark(toString(item)))
+					}
+				default:
+					return mark(toString(value))
+				}
+				return strings.Join(words, " ")
+			}
+			if separator != "" {
+				return mark(joinList(value, separator))
+			}
+			if _, attr := splitAttr(name); attr != "" {
+				return mark(accessAttr(value, attr))
+			}
+			return mark(toString(value))
+		})
+	}
+	var skeleton strings.Builder
+	start := 0
+	for _, indices := range commandReference.FindAllStringIndex(template, -1) {
+		skeleton.WriteString(template[start:indices[0]])
+		match := template[indices[0]:indices[1]]
+		key := match[1 : len(match)-1]
+		if headers, ok := headerMappings[key]; ok {
+			for _, header := range headers {
+				skeleton.WriteString(" --header " + marker(header) + " ")
+			}
+		} else if mapped, ok := mappings[key]; ok {
+			skeleton.WriteString(bind(normalizeCommand(mapped)))
+		} else {
+			skeleton.WriteString(bind(match))
+		}
+		start = indices[1]
+	}
+	skeleton.WriteString(template[start:])
+	if err != nil {
+		return nil, false, err
+	}
+	command := normalizeCommand(skeleton.String())
+	if NeedsShell(command) {
+		return append([]string{"sh", "-c", bindShellArguments(command), "lki"}, values...), true, nil
+	}
+	args := BuildArgv(command)
+	if len(args) > 0 && argumentMarker.MatchString(args[0]) {
+		return nil, false, fmt.Errorf("parameter reference in executable name")
+	}
+	optionsEnded := false
+	for i, arg := range args {
+		if arg == "--" {
+			optionsEnded = true
+		}
+		args[i] = argumentMarker.ReplaceAllStringFunc(arg, func(marker string) string {
+			index, _ := strconv.Atoi(marker[1 : len(marker)-1])
+			return values[index-1]
+		})
+		if !optionsEnded && strings.HasPrefix(arg, "\x00") && strings.HasPrefix(args[i], "-") {
+			return nil, false, fmt.Errorf("parameter value starts with a hyphen before the option terminator")
+		}
+	}
+	return args, false, nil
+}
+
+// bindShellArguments references the data passed after sh -c's argument zero.
+func bindShellArguments(command string) string {
+	var script strings.Builder
+	var quote byte
+	escaped := false
+	start := 0
+	for _, indices := range argumentMarker.FindAllStringIndex(command, -1) {
+		literal := command[start:indices[0]]
+		for i := 0; i < len(literal); i++ {
+			ch := literal[i]
+			switch {
+			case escaped:
+				escaped = false
+			case ch == '\\' && quote != '\'':
+				escaped = true
+			case quote == ch:
+				quote = 0
+			case quote == 0 && (ch == '\'' || ch == '"'):
+				quote = ch
+			}
+		}
+		script.WriteString(literal)
+		ref := "${" + command[indices[0]+1:indices[1]-1] + "}"
+		switch quote {
+		case '"':
+			script.WriteString(ref)
+		case '\'':
+			script.WriteString("'\"" + ref + "\"'")
+		default:
+			script.WriteString("\"" + ref + "\"")
+		}
+		start = indices[1]
+	}
+	script.WriteString(command[start:])
+	return script.String()
 }
 
 // buildEnv constructs the minimal environment for subprocess execution.

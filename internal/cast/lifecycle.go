@@ -144,6 +144,9 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 	// execution. This closes F-053 (FilePath portion): Cedar evaluates the same
 	// canonical path that the resolver executes against.
 	params = CanonicalizeFilePaths(intentSpec, params, c.castWorkingDir())
+	if err := spec.NormalizeNetworkValues(intentSpec, params); err != nil {
+		return StoopResult{}, "", fmt.Errorf("invalid parameters for %s: %w", toolName, err)
+	}
 
 	principal := c.castPrincipal()
 	queries, err := buildPDPQueries(intentSpec, params, principal, c.id)
@@ -190,6 +193,7 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 	end := c.cfg.Now()
 
 	e := c.buildAllowEntry(c.stoopCounter, toolName, params, evaluated, execResult, start, end)
+	e.ObservedState = observedState(evaluated)
 	c.emitQuill(e)
 
 	if c.cfg.Verbose {
@@ -490,6 +494,7 @@ func (c *Cast) buildAllowEntry(stoop int, toolName string, params map[string]any
 func (c *Cast) buildThwartEntry(stoop int, toolName string, params map[string]any, queries []PDPQuery, reason string, start time.Time) *quill.Entry {
 	e := c.baseEntry(stoop, toolName, params)
 	e.IntentOutcome = "Deny"
+	e.ObservedState = observedState(queries)
 
 	for _, q := range queries {
 		e.PDPDecisions = append(e.PDPDecisions, queryToDecisionRecord(q))
@@ -586,6 +591,18 @@ func (c *Cast) checkThwartRecall() RecallReason {
 }
 
 // ── PDP record helpers ────────────────────────────────────────────────────────
+
+func observedState(queries []PDPQuery) map[string]map[string]any {
+	if len(queries) == 0 {
+		return nil
+	}
+	state := make(map[string]map[string]any)
+	for _, query := range queries {
+		entity := query.Query.Resource
+		state[fmt.Sprintf("%s::%q", entity.Type, entity.ID)] = entity.Attributes
+	}
+	return state
+}
 
 func queryToDecisionRecord(q PDPQuery) quill.PDPDecisionRecord {
 	decision := "Deny"
