@@ -24,3 +24,4 @@ Targets 0.1.0, the first release. Implements LKI format v0.2.
 
 ### Changed
 - Quill `entry_id` is the SHA-256 of the entry's RFC 8785 canonical JSON with `entry_id` excluded. Previously the hash covered an empty `entry_id` field and HTML-escaped strings. IDs in logs written before this change do not verify. The format's §10.2 still says canonical YAML; the change of wording is #100.
+- `lki-agent` runs the model named by the cast plan's `bird`. `--model` is an override, and it warns when it differs from the bird. Quill entries and the Cedar principal carry `bird:<id>` and `model:<id>` labels.

@@ -137,13 +137,16 @@ func (a *AnthropicLLM) Complete(ctx context.Context, req LLMRequest) (LLMRespons
 type FakeLLM struct {
 	script []LLMResponse
 	pos    int
+	// Models records the model named in each request, for tests.
+	Models []string
 }
 
 func NewFakeLLM(script []LLMResponse) *FakeLLM {
 	return &FakeLLM{script: script}
 }
 
-func (f *FakeLLM) Complete(_ context.Context, _ LLMRequest) (LLMResponse, error) {
+func (f *FakeLLM) Complete(_ context.Context, req LLMRequest) (LLMResponse, error) {
+	f.Models = append(f.Models, req.Model)
 	if f.pos >= len(f.script) {
 		return LLMResponse{
 			StopReason: "end_turn",

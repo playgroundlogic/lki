@@ -22,11 +22,9 @@ import (
 	"github.com/playgroundlogic/lki/internal/flightplan"
 )
 
-const defaultModel = "claude-sonnet-4-6"
-
 func main() {
 	planPath := flag.String("plan", "", "Path to compiled cast plan YAML (required)")
-	model := flag.String("model", defaultModel, "LLM model identifier")
+	model := flag.String("model", "", "Override the cast plan's bird (LLM model identifier)")
 	specsDir := flag.String("specs-dir", "", "LKI specs directory (default: ./specs/cli)")
 	quillDir := flag.String("quill-dir", ".lki/quills", "Quill log directory")
 	verbose := flag.Bool("verbose", true, "Print stoop summary lines to stdout")
@@ -52,6 +50,10 @@ func main() {
 		os.Exit(1)
 	}
 
+	if *model != "" && *model != plan.Bird {
+		fmt.Fprintf(os.Stderr, "lki-agent: warning: --model %s overrides the plan's bird %q; the quill records both\n", *model, plan.Bird)
+	}
+
 	llm := NewAnthropicLLM()
 
 	summary, err := RunCast(context.Background(), plan, llm, RunConfig{
@@ -74,7 +76,7 @@ func main() {
 // RunConfig configures a RunCast call.
 type RunConfig struct {
 	CastID   string // injectable for tests; empty → random
-	Model    string // LLM model; empty → defaultModel
+	Model    string // LLM model; empty → the cast plan's bird
 	SpecsDir string
 	QuillDir string
 	Verbose  bool
@@ -84,7 +86,10 @@ type RunConfig struct {
 // ends the session. Accepts an LLM interface so tests can inject FakeLLM.
 func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunConfig) (gauntlet.SessionSummary, error) {
 	if cfg.Model == "" {
-		cfg.Model = defaultModel
+		cfg.Model = plan.Bird
+	}
+	if cfg.Model == "" {
+		return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: cast plan has no bird; set one in the flight plan or pass --model")
 	}
 
 	// Start the gauntlet session (Surface A)
@@ -94,6 +99,7 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 		QuillDir: cfg.QuillDir,
 		CastID:   cfg.CastID,
 		Verbose:  cfg.Verbose,
+		Model:    cfg.Model,
 	})
 	if err != nil {
 		return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: StartSession: %w", err)

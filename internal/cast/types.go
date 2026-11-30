@@ -46,6 +46,12 @@ type Config struct {
 
 	// Verbose: if true, print quill summary lines to stdout.
 	Verbose bool
+
+	// Model is the LLM model the agent actually runs, when known. It is
+	// recorded as a "model:<id>" principal label next to the plan's
+	// declared "bird:<id>", so the audit trail shows both. Empty for
+	// scripted agents.
+	Model string
 }
 
 // Cast is one running or completed cast instance.

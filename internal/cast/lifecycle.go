@@ -362,10 +362,24 @@ func (c *Cast) ToolDefs() []toolspec.ToolDef {
 func (c *Cast) castPrincipal() pdpPrincipal {
 	return pdpPrincipal{
 		principalID: c.plan.Falconer + "/" + c.id,
-		labels:      []string{},
+		labels:      c.principalLabels(),
 		workingDir:  c.castWorkingDir(),
 		sessionID:   c.id,
 	}
+}
+
+// principalLabels records the bird the plan declares and the model the
+// agent runs (when the runtime knows it). They differ when an operator
+// overrides the plan's bird.
+func (c *Cast) principalLabels() []string {
+	labels := []string{}
+	if c.plan.Bird != "" {
+		labels = append(labels, "bird:"+c.plan.Bird)
+	}
+	if c.cfg.Model != "" {
+		labels = append(labels, "model:"+c.cfg.Model)
+	}
+	return labels
 }
 
 func (c *Cast) castWorkingDir() string {
@@ -449,7 +463,7 @@ func (c *Cast) baseEntry(stoop int, toolName string, params map[string]any) *qui
 		Principal: quill.PrincipalRecord{
 			ID:        c.plan.Falconer + "/" + c.id,
 			SessionID: c.id,
-			Labels:    []string{},
+			Labels:    c.principalLabels(),
 		},
 		Intent: quill.IntentRecord{
 			Name:    toolName,
@@ -478,6 +492,11 @@ func (c *Cast) emitCastSummary(reason RecallReason) {
 		SchemaVersion: "0.2",
 		Timestamp:     quill.NowFrom(c.cfg.Now()),
 		CastID:        c.id,
+		Principal: quill.PrincipalRecord{
+			ID:        c.plan.Falconer + "/" + c.id,
+			SessionID: c.id,
+			Labels:    c.principalLabels(),
+		},
 		EntryType:     "cast_summary",
 		IntentOutcome: "Allow",
 		CastSummary: &quill.CastSummaryRecord{
