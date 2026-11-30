@@ -4,19 +4,16 @@ Project LKI specs to Cedar artifacts.
 
 ## What this tool does
 
-Given a directory of LKI specs (`.yaml` files conforming to the v0.2
-format spec) plus the type and tool registries, produce:
+Given a directory of LKI v0.2 specs, the tool writes three files under
+`<output>/<intent>/v<version>/` for each spec.
 
-1. **`schema.cedarschema`** — Cedar schema declaring entity types and
-   action types covering all input specs
-2. **`policies/<intent>/v<N>.0.0/`** — three-tier policy templates per
-   spec: `safety_floor.cedar`, `baseline.cedar`, `tenant_template.cedar`
-3. **A validation report** — tools referenced in specs but missing from
-   the registry, action context inconsistencies across specs, etc.
+- `schema.cedarschema` declares Cedar entities and actions.
+- `policies.cedar` contains the safety floor, baseline, and tenant template.
+- `pdp-query.yaml` shows the expected policy request shape.
 
 The projection rules are documented in **Chapter 9 of the format
-specification** (`format/v0.2/LKI_FORMAT.md`). Two reference projections
-exist at `projections/fetch_url/v2.0.0/` and `projections/commit_changes/v2.0.0/`.
+specification** (`format/v0.2/LKI_FORMAT.md`). Reference projections for
+all seven v2.0.0 intents are under `projections/`.
 
 ## Success criterion
 

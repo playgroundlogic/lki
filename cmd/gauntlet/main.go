@@ -5,7 +5,6 @@
 // quill audit log entries.
 //
 // The cast command runs a scripted agent with the LKI resolver.
-// Session 4: real Anthropic agent + real resolver pipeline.
 package main
 
 import (
@@ -13,6 +12,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/playgroundlogic/lki/internal/version"
 	"os"
 
 	"github.com/playgroundlogic/lki/internal/agent"
@@ -20,6 +20,10 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		version.Print("gauntlet")
+		return
+	}
 	if len(os.Args) < 2 {
 		usage()
 		os.Exit(2)
@@ -51,7 +55,7 @@ func runCast(args []string) {
 	planPath := fs.String("plan", "", "Path to cast plan YAML (required)")
 	specsDir := fs.String("specs-dir", "", "LKI specs directory (default: ./specs/cli)")
 	quillDir := fs.String("quill-dir", ".lki/quills", "Quill log directory")
-	script := fs.String("script", "", "Scripted agent JSON file (for Session 3 testing)")
+	script := fs.String("script", "", "Scripted agent JSON file")
 	castID := fs.String("cast-id", "", "Override cast ID (default: random)")
 
 	fs.Usage = func() {
@@ -76,7 +80,7 @@ func runCast(args []string) {
 		os.Exit(1)
 	}
 
-	// Load agent script (Session 3: scripted; Session 4: real agent)
+	// Load the scripted agent.
 	var ag agent.Agent
 	if *script != "" {
 		ag, err = loadScriptedAgent(*script)

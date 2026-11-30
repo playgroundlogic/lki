@@ -8,6 +8,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"github.com/playgroundlogic/lki/internal/version"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,8 +32,13 @@ func main() {
 		fs.PrintDefaults()
 	}
 
+	showVersion := fs.Bool("version", false, "Print tool and LKI format versions")
 	if err := fs.Parse(os.Args[1:]); err != nil {
 		os.Exit(1)
+	}
+	if *showVersion {
+		version.Print("cedar-from-lki")
+		return
 	}
 
 	args := fs.Args()

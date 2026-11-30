@@ -10,10 +10,15 @@ package main
 
 import (
 	"fmt"
+	"github.com/playgroundlogic/lki/internal/version"
 	"os"
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		version.Print("lki-migrate")
+		return
+	}
 	fmt.Fprintln(os.Stderr, "lki-migrate: not yet implemented")
 	fmt.Fprintln(os.Stderr, "See cmd/lki-migrate/README.md")
 	os.Exit(1)

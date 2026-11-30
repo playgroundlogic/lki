@@ -13,14 +13,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/playgroundlogic/lki/internal/version"
 	"os"
 	"path/filepath"
 
 	"github.com/playgroundlogic/lki/internal/flightplan"
 )
-
-// Version is set at build time via -ldflags.
-var Version = "dev"
 
 func main() {
 	fs := flag.NewFlagSet("flightplan-compile", flag.ExitOnError)
@@ -28,7 +26,7 @@ func main() {
 	output := fs.String("output", "", "Output file (default: stdout)")
 	format := fs.String("format", "yaml", "Output format: yaml or json")
 	strict := fs.Bool("strict", false, "Treat warnings as errors")
-	version := fs.Bool("version", false, "Print version and exit")
+	showVersion := fs.Bool("version", false, "Print version and exit")
 
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: flightplan-compile [flags] <flight-plan.yaml>\n\n")
@@ -41,8 +39,8 @@ func main() {
 		os.Exit(2)
 	}
 
-	if *version {
-		fmt.Println("flightplan-compile", Version)
+	if *showVersion {
+		version.Print("flightplan-compile")
 		return
 	}
 
@@ -84,7 +82,7 @@ func main() {
 	// Compile
 	cfg := flightplan.CompileConfig{
 		SpecsDir:        sd,
-		CompilerVersion: Version,
+		CompilerVersion: version.Current(),
 		Strict:          *strict,
 	}
 

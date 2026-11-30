@@ -75,9 +75,9 @@ lki-agent --plan /tmp/demo.cast.yaml --provider bedrock \
 
 ## Execution
 
-Intent execution currently uses the **stub executor** (canned results;
-no commands run). The agent, policy and audit loop is real; the file
-operations are not. Wiring the real resolver is tracked in [#41](https://github.com/playgroundlogic/lki/issues/41).
+The resolver executes authorized intents in the cast workspace.
+The agent receives tool results and execution errors, and quills record
+policy decisions and execution outcomes.
 
 ## The LLM seam
 

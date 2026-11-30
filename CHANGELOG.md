@@ -10,7 +10,9 @@ implements.
 
 ## [Unreleased]
 
-Targets 0.1.0, the first release. Implements LKI format v0.2.
+## [0.1.0]
+
+First release. Implements LKI format v0.2.
 
 ### Added
 - LKI format v0.2 specification, and the seven v2.0.0 CLI intent specs (v1.0.0 kept for pinning)
@@ -18,12 +20,16 @@ Targets 0.1.0, the first release. Implements LKI format v0.2.
 - `cedar-from-lki`, `lki-validate`, `tools-from-lki`, `flightplan-compile`
 - Cast runtime: Cedar PDP enforcement, quill audit log, recall
 - `gauntlet` package (Surface A), `gauntlet` CLI with quill viewer, and the `lki-agent` reference agent
-- Resolver pipeline for real intent execution (not yet wired into the binaries)
+- Real resolver execution in `lki-agent` and `gauntlet cast`
+- `--version` on all seven commands reports the tool and format versions
 - Project tracking on GitHub: findings are issues; the Finding issue form
 - `quill.EntryID` / `VerifyEntryID` and committed entry_id test vectors
 - Budget enforcement: Surface A gains `ReportUsage`. The gauntlet sums reported usage against the plan's token or currency budget and recalls with `budget_exhausted`. `lki-agent` reports every response's usage and prices currency budgets from a built-in list-price table. The cast summary quill records usage and the budget.
 
 ### Security
+- Isolate resolver argument values from command syntax and preserve paths containing spaces.
+- Enforce declared resolver constraints and reject unknown rules.
+- Use canonical URLs for policy and execution, observe Git state, and authorize each commit path.
 - The PDP fails closed: a `forbid` whose condition can't be evaluated, for example because it reads an absent attribute, now denies. Cedar would otherwise skip it and let a `permit` decide.
 
 ### Changed
