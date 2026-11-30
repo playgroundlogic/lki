@@ -110,6 +110,11 @@ type StoopOutcome struct {
 	// Result is the (possibly stubbed) intent result, when Decision == Allowed.
 	Result any
 
+	// ExecutionError is non-empty when Decision == Allowed but the intent
+	// failed to execute. Agents should report it to the model as a failed
+	// tool call, not as a result.
+	ExecutionError string
+
 	// ThwartReason is a human-readable explanation, when Decision == Thwarted.
 	ThwartReason string
 
@@ -236,6 +241,9 @@ func Stoop(s *Session, intentName string, params map[string]any) (StoopOutcome, 
 	if result.Allowed {
 		outcome.Decision = Allowed
 		outcome.Result = result.Result
+		if result.ExecError != nil {
+			outcome.ExecutionError = result.ExecError.Error()
+		}
 	} else {
 		outcome.Decision = Thwarted
 		outcome.ThwartReason = result.ThwartReason

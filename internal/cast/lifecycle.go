@@ -28,7 +28,10 @@ type StoopResult struct {
 	Result         any      // intent result when Allowed
 	ThwartReason   string   // when !Allowed
 	ThwartPolicies []string // Cedar policy IDs when !Allowed
-	QuillEntry     *quill.Entry
+	// ExecError is set when the stoop was Allowed but the intent failed to
+	// execute (for example, the tool exited non-zero).
+	ExecError  error
+	QuillEntry *quill.Entry
 }
 
 // NewCast initializes a Cast from a cast plan.
@@ -208,6 +211,7 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 	return StoopResult{
 		Allowed:    true,
 		Result:     execResult.Output,
+		ExecError:  execResult.Error,
 		QuillEntry: e,
 	}, recall, nil
 }

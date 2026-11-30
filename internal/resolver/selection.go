@@ -48,6 +48,13 @@ func SelectImplementation(s *spec.Spec, params map[string]any) (*spec.Implementa
 			}
 		}
 
+		// Skip an implementation whose template needs a feature this tool
+		// lacks (for example GNU find's -printf on BSD find).
+		if reason := unsupportedFeature(impl, toolPath); reason != "" {
+			rejectionLog = append(rejectionLog, fmt.Sprintf("%s (%s): %s", impl.Tool, toolPath, reason))
+			continue
+		}
+
 		// Check requires constraint (simplified: test that the tool exists at minimum)
 		// Full version constraint parsing is deferred — F-054 tracks this gap.
 		// For now: tool present → requires satisfied (conservative: always proceed).
