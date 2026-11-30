@@ -1,0 +1,159 @@
+[
+  {
+    "name": "allow with execution",
+    "entry": {
+      "entry_id": "",
+      "schema_version": "0.2",
+      "timestamp": "2026-05-20T10:00:00.003Z",
+      "cast_id": "demo",
+      "stoop_number": 2,
+      "principal": {
+        "id": "test@lki.test/demo",
+        "session_id": "demo",
+        "labels": [
+          "cast"
+        ]
+      },
+      "intent": {
+        "name": "write_file",
+        "version": "2.0.0"
+      },
+      "intent_parameters": {
+        "path": "/workspace/configs/db.yaml",
+        "content": "host: localhost\nport: 5432\n",
+        "mode": "replace",
+        "atomic": false
+      },
+      "pdp_decisions": [
+        {
+          "capability_source": "filesystem[0]",
+          "cedar_request": {
+            "principal": "Lki::Principal::\"test@lki.test/demo\"",
+            "action": "Lki::Action::\"Filesystem::Write\"",
+            "resource": "Lki::FilePath::\"/workspace/configs/db.yaml\"",
+            "context": {
+              "purpose": "user_facing",
+              "bytes": 27
+            }
+          },
+          "decision": "Allow",
+          "determining_policies": [
+            "policy1"
+          ],
+          "evaluation_duration_ms": 0
+        }
+      ],
+      "intent_outcome": "Allow",
+      "execution": {
+        "started_at": "2026-05-20T10:00:00.003Z",
+        "completed_at": "2026-05-20T10:00:00.013Z",
+        "duration_ms": 10,
+        "result": "success"
+      }
+    },
+    "entry_id": "sha256:e244a47173d574e9859a50f2cc26b02bcbda8def045f9aeccdb217aaff683167"
+  },
+  {
+    "name": "thwarted stoop",
+    "entry": {
+      "entry_id": "",
+      "schema_version": "0.2",
+      "timestamp": "2026-05-20T10:00:01.000Z",
+      "cast_id": "demo",
+      "stoop_number": 3,
+      "principal": {
+        "id": "test@lki.test/demo",
+        "session_id": "demo",
+        "labels": []
+      },
+      "intent": {
+        "name": "fetch_url",
+        "version": "2.0.0"
+      },
+      "intent_parameters": {
+        "url": "https://api.example.com/v1",
+        "method": "GET"
+      },
+      "pdp_decisions": [
+        {
+          "capability_source": "network[0]",
+          "cedar_request": {
+            "principal": "Lki::Principal::\"test@lki.test/demo\"",
+            "action": "Lki::Action::\"Network::Outbound\"",
+            "resource": "Lki::Host::\"api.example.com\""
+          },
+          "decision": "Deny",
+          "determining_policies": [
+            "no-network-permitted"
+          ],
+          "evaluation_duration_ms": 1
+        }
+      ],
+      "intent_outcome": "Deny"
+    },
+    "entry_id": "sha256:f25094af27ebb7e6b03637fd9a38596ba9cb55430427199127c0b511b13e3136"
+  },
+  {
+    "name": "cast summary",
+    "entry": {
+      "entry_id": "",
+      "schema_version": "0.2",
+      "timestamp": "2026-05-20T10:00:02.000Z",
+      "cast_id": "demo",
+      "stoop_number": 0,
+      "principal": {
+        "id": "test@lki.test/demo",
+        "session_id": "demo",
+        "labels": null
+      },
+      "intent": {
+        "name": "",
+        "version": ""
+      },
+      "intent_outcome": "",
+      "entry_type": "cast_summary",
+      "cast_summary": {
+        "total_stoops": 3,
+        "allowed_stoops": 2,
+        "thwarted_stoops": 1,
+        "recall_reason": "thwarted_stoop",
+        "duration_ms": 2000
+      }
+    },
+    "entry_id": "sha256:fa721cb825d8eb6ac1ea8289d8b42930402e042c47fddfa87a0d89651a2fffc2"
+  },
+  {
+    "name": "string escaping and key order",
+    "entry": {
+      "entry_id": "",
+      "schema_version": "0.2",
+      "timestamp": "2026-05-20T10:00:03.000Z",
+      "cast_id": "démo",
+      "stoop_number": 4,
+      "principal": {
+        "id": "a\u003cb\u003e\u0026c",
+        "session_id": "s",
+        "labels": [
+          "\u2028",
+          "tab\there",
+          "bell\u0007",
+          "quote\"back\\slash"
+        ]
+      },
+      "intent": {
+        "name": "read_file",
+        "version": "2.0.0"
+      },
+      "intent_parameters": {
+        "Zeta": 1,
+        "alpha": 2.5,
+        "émoji": "😀",
+        "€": "x",
+        "big": 1e21,
+        "small": 0.000001
+      },
+      "intent_outcome": "Allow"
+    },
+    "entry_id": "sha256:8525e23638a31c6ed5dc58e58f7bfac1f7c1c62b0801edf6405de8a5656ce203"
+  }
+]

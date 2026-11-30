@@ -2,7 +2,8 @@ package quill
 
 // Entry is one audit log entry per LKI_FORMAT Chapter 10.
 // Every intent invocation produces exactly one Entry, regardless of outcome.
-// The EntryID is the SHA-256 of the canonicalized entry body (10.2).
+// The EntryID is the SHA-256 of the entry's canonical JSON, excluding
+// entry_id itself (see EntryID in canonical.go).
 type Entry struct {
 	// Identity and timing
 	EntryID       string `json:"entry_id"`
