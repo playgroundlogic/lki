@@ -113,7 +113,10 @@ func resolverConstraint(rule string, params map[string]any, workspace string) co
 			return utf8.RuneCountInString(value) <= 256 && boundedPattern(value, syntax.POSIX)
 		}
 	case "when pattern_type is perl, no nested quantifiers and no recursive subpatterns":
-		valid = func(value string) bool { return params["pattern_type"] != "perl" || boundedPattern(value, syntax.Perl) }
+		valid = func(value string) bool {
+			return params["pattern_type"] != "perl" ||
+				utf8.RuneCountInString(value) <= 1024 && boundedPattern(pcrePatternForComplexity(value), syntax.Perl)
+		}
 	case "pattern length <= 1024 characters":
 		valid = func(value string) bool { return utf8.RuneCountInString(value) <= 1024 }
 	case "must be a valid glob pattern with no shell metacharacters beyond [, ], *, ?":
@@ -212,6 +215,66 @@ func boundedPattern(value string, flags syntax.Flags) bool {
 		return true
 	}
 	return check(pattern, false)
+}
+
+// pcrePatternForComplexity represents lookarounds as groups for the complexity
+// check. Their contents remain in the AST, including any nested repetitions.
+// The original pattern goes to the selected tool for PCRE syntax checking.
+func pcrePatternForComplexity(pattern string) string {
+	var projected strings.Builder
+	var quoted, inClass bool
+scan:
+	for i := 0; i < len(pattern); {
+		switch {
+		case quoted:
+			if strings.HasPrefix(pattern[i:], "\\E") {
+				projected.WriteString("\\E")
+				i += 2
+				quoted = false
+				continue
+			}
+		case pattern[i] == '\\' && i+1 < len(pattern):
+			quoted = !inClass && pattern[i+1] == 'Q'
+			projected.WriteString(pattern[i : i+2])
+			i += 2
+			continue
+		case inClass:
+			if strings.HasPrefix(pattern[i:], "[:") {
+				if end := strings.Index(pattern[i+2:], ":]"); end >= 0 {
+					end += i + 4
+					projected.WriteString(pattern[i:end])
+					i = end
+					continue
+				}
+			}
+			inClass = pattern[i] != ']'
+		case pattern[i] == '[':
+			inClass = true
+			end := i + 1
+			if end < len(pattern) && pattern[end] == '^' {
+				end++
+			}
+			if end < len(pattern) && pattern[end] == ']' {
+				end++
+			}
+			projected.WriteString(pattern[i:end])
+			i = end
+			continue
+		case pattern[i] == '(':
+			for _, opener := range []string{"(?<=", "(?<!", "(?=", "(?!"} {
+				if strings.HasPrefix(pattern[i:], opener) {
+					// Keep a capturing group so the syntax simplifier can't
+					// discard the boundary while analyzing repetition.
+					projected.WriteByte('(')
+					i += len(opener)
+					continue scan
+				}
+			}
+		}
+		projected.WriteByte(pattern[i])
+		i++
+	}
+	return projected.String()
 }
 
 func parseByteLimit(value any) int64 {

@@ -147,6 +147,7 @@ func TestBuildCommandRejectsInvalidPathArguments(t *testing.T) {
 		path string
 	}{
 		{"option", "-name"},
+		{"find expression token", "!"},
 		{"line break", "/tmp/first\nsecond"},
 		{"NUL", "/tmp/file\x00"},
 	} {
@@ -155,6 +156,18 @@ func TestBuildCommandRejectsInvalidPathArguments(t *testing.T) {
 				t.Fatal("expected command construction to reject the path")
 			}
 		})
+	}
+}
+
+func TestBuildCommandChecksPathBeforeExtractingAttribute(t *testing.T) {
+	s := &spec.Spec{}
+	s.Spec.Signature.Inputs = []spec.Parameter{{Name: "path", Type: "FilePath@1.x"}}
+	impl := &spec.Implementation{
+		Template: yaml.Node{Kind: yaml.ScalarNode, Value: "mkdir -- {path.parent}"},
+	}
+	_, err := BuildCommand(s, impl, map[string]any{"path": "/tmp/example\tname"}, "", "")
+	if err == nil {
+		t.Fatal("expected rejection before path.parent removed the control character")
 	}
 }
 
