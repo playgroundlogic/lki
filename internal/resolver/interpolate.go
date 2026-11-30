@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -119,8 +120,9 @@ func evaluateCases(node yaml.Node, params map[string]any) (string, error) {
 		if hasWhen {
 			result, err := evalExpression(when, params)
 			if err != nil {
-				// Expression evaluation failure — skip to next case
-				continue
+				// An unevaluable `when` is a spec error; never fall
+				// through to another case silently (#97).
+				return "", fmt.Errorf("case when %q: %w", when, err)
 			}
 			if result {
 				cmd := getString(entry, "command", entry["value"])
@@ -160,7 +162,10 @@ func evaluateMergeTemplate(base string, node yaml.Node, params map[string]any) (
 			continue
 		}
 		matched, err := evalExpression(when, params)
-		if err != nil || !matched {
+		if err != nil {
+			return "", fmt.Errorf("merge case when %q: %w", when, err)
+		}
+		if !matched {
 			continue
 		}
 		if mergeMap, ok := entry["merge"].(map[string]any); ok {
@@ -494,86 +499,137 @@ func toString(v any) string {
 // ── Expression evaluator for `when` clauses (simplified) ─────────────────────
 
 // evalExpression evaluates a `when` expression against params.
-// Supports: "X is null/not null", "X == Y", "X != Y", "A and B", "A or B",
-// "X == Y and Z == W" (common patterns in the v0.2 specs).
-// F-042 noted that the full expression grammar is not formally parseable;
-// this is a good-enough evaluator for the patterns actually used in v0.2.
+//
+// Supported forms, loosest-binding first:
+//
+//	A or B
+//	A and B
+//	not A
+//	X is null | X is not null
+//	X == Y | X != Y | X < Y | X <= Y | X > Y | X >= Y
+//	true | false | <boolean parameter>
+//
+// == and != compare numerically when both sides are numbers, and as
+// strings otherwise. Ordered comparisons require numbers on both sides.
+// Any other form is an error: an expression the evaluator cannot read
+// must not select a case (#97). F-042 tracks the formal grammar.
 func evalExpression(expr string, params map[string]any) (bool, error) {
 	expr = strings.TrimSpace(expr)
-
-	// Handle `and` first (lower precedence than comparisons in natural reading)
-	if parts := splitOnKeyword(expr, " and "); len(parts) > 1 {
-		for _, part := range parts {
-			result, err := evalExpression(part, params)
-			if err != nil || !result {
-				return false, err
-			}
-		}
-		return true, nil
+	if expr == "" {
+		return false, fmt.Errorf("empty expression")
 	}
 
-	// Handle `or`
 	if parts := splitOnKeyword(expr, " or "); len(parts) > 1 {
 		for _, part := range parts {
 			result, err := evalExpression(part, params)
-			if err == nil && result {
+			if err != nil {
+				return false, err
+			}
+			if result {
 				return true, nil
 			}
 		}
 		return false, nil
 	}
 
-	// "not X"
+	if parts := splitOnKeyword(expr, " and "); len(parts) > 1 {
+		for _, part := range parts {
+			result, err := evalExpression(part, params)
+			if err != nil {
+				return false, err
+			}
+			if !result {
+				return false, nil
+			}
+		}
+		return true, nil
+	}
+
 	if strings.HasPrefix(expr, "not ") {
 		result, err := evalExpression(strings.TrimPrefix(expr, "not "), params)
 		return !result, err
 	}
 
-	// "X is not null"
 	if strings.HasSuffix(expr, " is not null") {
-		param := strings.TrimSuffix(expr, " is not null")
-		param = strings.TrimSpace(extractParamName(param))
+		param := strings.TrimSpace(extractParamName(strings.TrimSuffix(expr, " is not null")))
 		v, ok := params[param]
 		return ok && v != nil && v != "", nil
 	}
-
-	// "X is null"
 	if strings.HasSuffix(expr, " is null") {
-		param := strings.TrimSuffix(expr, " is null")
-		param = strings.TrimSpace(extractParamName(param))
+		param := strings.TrimSpace(extractParamName(strings.TrimSuffix(expr, " is null")))
 		v, ok := params[param]
 		return !ok || v == nil || v == "", nil
 	}
 
-	// "X == Y"
-	if idx := strings.Index(expr, " == "); idx >= 0 {
-		left := strings.TrimSpace(expr[:idx])
-		right := strings.TrimSpace(expr[idx+4:])
-		leftVal := resolveParamOrLiteral(left, params)
-		rightVal := resolveParamOrLiteral(right, params)
-		return fmt.Sprintf("%v", leftVal) == strings.Trim(fmt.Sprintf("%v", rightVal), `"`), nil
+	// Two-character operators are checked before their one-character prefixes.
+	for _, op := range []string{" >= ", " <= ", " == ", " != ", " > ", " < "} {
+		idx := strings.Index(expr, op)
+		if idx < 0 {
+			continue
+		}
+		left := resolveParamOrLiteral(expr[:idx], params)
+		right := resolveParamOrLiteral(expr[idx+len(op):], params)
+		return compareValues(strings.TrimSpace(op), left, right)
 	}
 
-	// "X != Y"
-	if idx := strings.Index(expr, " != "); idx >= 0 {
-		left := strings.TrimSpace(expr[:idx])
-		right := strings.TrimSpace(expr[idx+4:])
-		leftVal := resolveParamOrLiteral(left, params)
-		rightVal := resolveParamOrLiteral(right, params)
-		return fmt.Sprintf("%v", leftVal) != strings.Trim(fmt.Sprintf("%v", rightVal), `"`), nil
-	}
-
-	// Boolean literal
-	if expr == "true" {
+	switch expr {
+	case "true":
 		return true, nil
-	}
-	if expr == "false" {
+	case "false":
 		return false, nil
 	}
+	if v, ok := params[expr]; ok {
+		if b, ok := v.(bool); ok {
+			return b, nil
+		}
+	}
+	return false, fmt.Errorf("unsupported expression %q", expr)
+}
 
-	// If the expression contains more complex grammar, default to true
-	// (conservative: don't omit template cases when unsure)
-	return true, nil
+// compareValues applies a comparison operator to two resolved operands.
+func compareValues(op string, left, right any) (bool, error) {
+	lf, lnum := toFloat(left)
+	rf, rnum := toFloat(right)
+	switch op {
+	case "==", "!=":
+		var eq bool
+		if lnum && rnum {
+			eq = lf == rf
+		} else {
+			eq = fmt.Sprintf("%v", left) == strings.Trim(fmt.Sprintf("%v", right), `"`)
+		}
+		return eq == (op == "=="), nil
+	}
+	if !lnum || !rnum {
+		return false, fmt.Errorf("%v %s %v: ordered comparison needs numbers", left, op, right)
+	}
+	switch op {
+	case "<":
+		return lf < rf, nil
+	case "<=":
+		return lf <= rf, nil
+	case ">":
+		return lf > rf, nil
+	case ">=":
+		return lf >= rf, nil
+	}
+	return false, fmt.Errorf("unknown operator %q", op)
+}
+
+// toFloat converts numeric values and numeric strings to float64.
+func toFloat(v any) (float64, bool) {
+	switch n := v.(type) {
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case float64:
+		return n, true
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(n), 64)
+		return f, err == nil
+	}
+	return 0, false
 }
 
 // splitOnKeyword splits expr on an exact keyword substring, respecting
