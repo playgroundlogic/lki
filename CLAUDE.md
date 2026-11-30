@@ -136,7 +136,7 @@ lki/
 ├── design/                                # Forward-looking design drafts (not yet specs)
 ├── demo/                                  # End-to-end walkthrough and fixtures
 │
-├── gauntlet/                              # Public Surface A API: StartSession / ToolManifest / Stoop / EndSession
+├── gauntlet/                              # Public Surface A API: StartSession / ToolManifest / Stoop / ReportUsage / EndSession
 ├── cmd/
 │   ├── cedar-from-lki/                    # Project specs to Cedar artifacts
 │   ├── lki-validate/                      # Validate specs against the format
@@ -235,9 +235,10 @@ wreck your filesystem or blithely give out your SSN."
 LKI is the substrate in the middle — between policy engines below and agent
 frameworks above. It depends on neither.
 
-**Integration contract (Surface A):** the `gauntlet` package exposes four
-operations (`StartSession / ToolManifest / Stoop / EndSession`). Any agent
-framework calls these to get policy enforcement + audit. The LKI module
+**Integration contract (Surface A):** the `gauntlet` package exposes five
+operations (`StartSession / ToolManifest / Stoop / ReportUsage / EndSession`).
+Any agent framework calls these to get policy enforcement, budget enforcement
+and audit. The LKI module
 ships no framework integration — framework adapters live in the framework's
 own repository and import LKI, not the other way around.
 

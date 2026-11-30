@@ -31,8 +31,8 @@ func TestParseExample1_JSONToYAML(t *testing.T) {
 	if fp.RequiresLKIVersion != "0.2" {
 		t.Errorf("RequiresLKIVersion: got %q, want 0.2", fp.RequiresLKIVersion)
 	}
-	if fp.Bird != "claude-sonnet-4-5" {
-		t.Errorf("Bird: got %q, want claude-sonnet-4-5", fp.Bird)
+	if fp.Bird != "claude-sonnet-4-6" {
+		t.Errorf("Bird: got %q, want claude-sonnet-4-6", fp.Bird)
 	}
 	if fp.Falconer != "scott@playgroundlogic.co" {
 		t.Errorf("Falconer: got %q, want scott@playgroundlogic.co", fp.Falconer)

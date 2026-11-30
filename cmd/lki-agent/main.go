@@ -28,6 +28,8 @@ func main() {
 	specsDir := flag.String("specs-dir", "", "LKI specs directory (default: ./specs/cli)")
 	quillDir := flag.String("quill-dir", ".lki/quills", "Quill log directory")
 	verbose := flag.Bool("verbose", true, "Print stoop summary lines to stdout")
+	inPrice := flag.Float64("input-usd-per-mtok", 0, "Input price override in USD per million tokens (with --output-usd-per-mtok)")
+	outPrice := flag.Float64("output-usd-per-mtok", 0, "Output price override in USD per million tokens (with --input-usd-per-mtok)")
 
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: lki-agent [flags]\n\n")
@@ -61,6 +63,7 @@ func main() {
 		SpecsDir: *specsDir,
 		QuillDir: *quillDir,
 		Verbose:  *verbose,
+		Price:    Price{InputPerMTok: *inPrice, OutputPerMTok: *outPrice},
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "lki-agent: %v\n", err)
@@ -70,6 +73,7 @@ func main() {
 	fmt.Fprintf(os.Stderr, "\nlki-agent: cast %s complete\n", summary.CastID)
 	fmt.Fprintf(os.Stderr, "  recall:   %s\n", summary.RecallReason)
 	fmt.Fprintf(os.Stderr, "  stoops:   %d allowed, %d thwarted\n", summary.AllowedStoops, summary.ThwartedStoops)
+	fmt.Fprintf(os.Stderr, "  usage:    %d input, %d output tokens, %.2f¢\n", summary.Usage.InputTokens, summary.Usage.OutputTokens, summary.Usage.CostCents)
 	fmt.Fprintf(os.Stderr, "  quill:    %s\n", summary.QuillPath)
 }
 
@@ -80,6 +84,8 @@ type RunConfig struct {
 	SpecsDir string
 	QuillDir string
 	Verbose  bool
+	// Price overrides the list price used to cost each model turn.
+	Price Price
 }
 
 // RunCast is the testable core: starts a gauntlet session, runs the LLM loop,
@@ -90,6 +96,17 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 	}
 	if cfg.Model == "" {
 		return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: cast plan has no bird; set one in the flight plan or pass --model")
+	}
+
+	// Price model turns when the budget is a currency amount; fail before
+	// spending anything if the model can't be priced.
+	var price Price
+	if plan.Runtime.CostLimitResource == "cents" && plan.Runtime.CostLimitUnits > 0 {
+		p, err := priceFor(cfg.Model, cfg.Price)
+		if err != nil {
+			return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: %w", err)
+		}
+		price = p
 	}
 
 	// Start the gauntlet session (Surface A)
@@ -131,6 +148,22 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 		})
 		if err != nil {
 			return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: LLM: %w", err)
+		}
+
+		// Report this turn's usage against the cast budget.
+		budgetRecall, err := gauntlet.ReportUsage(s, gauntlet.Usage{
+			InputTokens:              resp.Usage.InputTokens,
+			OutputTokens:             resp.Usage.OutputTokens,
+			CacheCreationInputTokens: resp.Usage.CacheCreationInputTokens,
+			CacheReadInputTokens:     resp.Usage.CacheReadInputTokens,
+			CostCents:                price.CostCents(resp.Usage),
+		})
+		if err != nil {
+			return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: %w", err)
+		}
+		if budgetRecall != "" {
+			recallReason = budgetRecall
+			break
 		}
 
 		// Collect assistant's content blocks

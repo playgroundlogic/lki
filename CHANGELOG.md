@@ -21,6 +21,7 @@ Targets 0.1.0, the first release. Implements LKI format v0.2.
 - Resolver pipeline for real intent execution (not yet wired into the binaries)
 - Project tracking on GitHub: findings are issues; the Finding issue form
 - `quill.EntryID` / `VerifyEntryID` and committed entry_id test vectors
+- Budget enforcement: Surface A gains `ReportUsage`. The gauntlet sums reported usage against the plan's token or currency budget and recalls with `budget_exhausted`. `lki-agent` reports every response's usage and prices currency budgets from a built-in list-price table. The cast summary quill records usage and the budget.
 
 ### Changed
 - Quill `entry_id` is the SHA-256 of the entry's RFC 8785 canonical JSON with `entry_id` excluded. Previously the hash covered an empty `entry_id` field and HTML-escaped strings. IDs in logs written before this change do not verify. The format's §10.2 still says canonical YAML; the change of wording is #100.
