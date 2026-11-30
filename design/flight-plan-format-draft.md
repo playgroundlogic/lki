@@ -1,6 +1,6 @@
 # Flight Plan Format — Draft Specification (v0.1)
 
-**Status:** Draft; formalizes the goalpost in [flight-plan-goalpost.md](flight-plan-goalpost.md)
+**Status:** Draft; graduation to `format/flight-plan/v0.1/` is tracked in [#62](https://github.com/playgroundlogic/lki/issues/62)
 **Format version:** `0.1`
 **Compatible with:** LKI format v0.2
 **Date:** 2026-05-19
@@ -8,17 +8,54 @@
 ## Status of this document
 
 This is a **draft** specification, not a shipped format. It lives in
-`design/` rather than `format/` because the format hasn't graduated to
-the immutability discipline yet — the compiler doesn't exist, the
-runtime (gauntlet) doesn't exist, and the format's rough edges are
-unknown. Formalization here gives the compiler implementation a clear
-target; graduation to `format/flight-plan/v0.1/FORMAT.md` (or
-equivalent layout) happens when the format has been exercised against
-real implementation work and stabilized.
+`design/` rather than `format/` because it hasn't graduated to the
+immutability discipline. `cmd/flightplan-compile` and the gauntlet
+implement it; the open changes that must land before graduation are
+linked from [#62](https://github.com/playgroundlogic/lki/issues/62).
 
-The companion document [flight-plan-goalpost.md](flight-plan-goalpost.md)
-captures the design-thinking that produced this draft. This document
-captures the structure for implementation.
+## Why flight plans
+
+The LKI/Cedar substrate (format spec, intent specs, Cedar projections,
+audit log structure, resolver pipeline) is the *enforcement substrate*.
+It's dense by necessity — Cedar policy authoring, type catalogs,
+projection rules, three-axis state mutation semantics. That density is
+appropriate for substrate and inappropriate for the surface a human
+operator sees.
+
+Working backwards from "how does a human declare what an agent is
+allowed to do" reveals the missing layer: the flight plan, the
+operator's contract with a cast. A flight plan is to the LKI substrate
+what a Terraform configuration is to provider Go code, or a Kubernetes
+manifest to controller logic. Users write flight plans; the substrate
+enforces them; the compiler between is small but architecturally
+significant.
+
+Three layers, three audiences:
+
+| Layer | Artifact | Audience |
+|---|---|---|
+| User-facing | Flight plans | Falconers (operators casting agents) |
+| Policy-authoring | Cedar tenant templates | Privileged operators / platform admins |
+| Substrate | LKI specs, type catalog, tool registry, projection rules | Maintainers |
+
+Most operators only see the flight plan. They never write Cedar or LKI
+specs.
+
+## Live quill emission
+
+During a cast, the gauntlet prints one line per stoop and one per
+recall. The format (implemented by `quill.SummaryLine`):
+
+```
+cast/8f2a3b4c stoop/03 Filesystem::Write /path/to/configs/db.yaml   ALLOW   4ms
+cast/8f2a3b4c stoop/08 Network::Outbound api.example.com:443/https   THWART   policy: no-network-permitted
+cast/8f2a3b4c recall  thwarted_stoop
+```
+
+Fields: cast ID, stoop number, Cedar action, primary resource, decision
+(`ALLOW` or `THWART`), then duration for allowed stoops or the
+determining policy for thwarted ones. `gauntlet quills --cast <id>`
+shows the full Chapter 10 entries.
 
 ## Purpose
 
@@ -372,7 +409,7 @@ errors.
 
 ### Example 1: The JSON-to-YAML demo
 
-The canonical demo flight plan from the goalpost:
+The canonical demo flight plan:
 
 ```yaml
 flight_plan_version: "0.1"
@@ -520,27 +557,21 @@ revision:
 
 ## Companion documents
 
-- [flight-plan-goalpost.md](flight-plan-goalpost.md) — the design-thinking
-  that produced this draft
 - [../format/v0.2/LKI_FORMAT.md](../format/v0.2/LKI_FORMAT.md) — the LKI substrate
   this flight plan compiles into
 - [v0.3-compute-breach-handling.md](v0.3-compute-breach-handling.md) — F-034
   design work that affects flight plan v0.2's budget semantics
-- [../findings/v0.2.md](../findings/v0.2.md) — F-039 (engine-agnostic framing)
-  affects whether flight plans must produce Cedar or could target other
-  enforcement engines
+- [F-039 (#26)](https://github.com/playgroundlogic/lki/issues/26) — engine-agnostic
+  framing affects whether flight plans must produce Cedar or could target
+  other enforcement engines
 
 ## What this draft is and isn't
 
 This draft is **structured enough to implement against** but **not yet
-formal enough to ship**. The compiler implementation (when it happens)
-will surface edges and ambiguities that need correction. Those
-corrections happen in revisions of this draft, not by editing
-implementations to work around the draft.
+formal enough to ship**. Edges and ambiguities that implementation work
+surfaces are corrected in revisions of this draft, not by editing
+implementations to work around it.
 
-When the compiler exists, the draft has been exercised against real
-implementation work, and the format's edges have stabilized,
-graduate the draft to `format/flight-plan/v0.1/FORMAT.md` (or the
-equivalent layout that emerges) under the immutability discipline.
-
+Graduation to `format/flight-plan/v0.1/` under the immutability
+discipline is tracked in [#62](https://github.com/playgroundlogic/lki/issues/62).
 Until then, this is design work, freely revisable.

@@ -27,23 +27,19 @@ ordering) to the committed projections at `projections/{fetch_url,commit_changes
 The two projections in the repo serve as golden files for the tool's
 test suite.
 
-## Usage (planned)
+## Usage
 
 ```
-cedar-from-lki [flags] <specs-dir> [-o <output-dir>]
+cedar-from-lki [flags] <specs-dir>
 
 Flags:
-  --format-version=0.2       Target format version (default: latest in specs-dir)
-  --type-registry=<path>     Path to types directory (default: ./types)
-  --tool-registry=<path>     Path to tool registry (default: ./registries/tools)
-  --check                    Verify-only mode; report deviations from committed projections
-  --diff                     Show diff against committed projections (implies --check)
+  -o <dir>                   Output directory (default: ./projections)
+  --format-version=0.2       Target format version
 ```
 
-## Status
-
-Skeleton only. Implementation pending. See [TOOLING.md](../../TOOLING.md)
-for the overall tooling design.
+`--check` is accepted but not yet implemented. `--check`, `--diff` and
+the registry flags (`--type-registry`, `--tool-registry`) are tracked in
+[#63](https://github.com/playgroundlogic/lki/issues/63).
 
 ## Implementation notes
 

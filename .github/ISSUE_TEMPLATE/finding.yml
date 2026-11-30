@@ -1,0 +1,53 @@
+name: Finding
+description: A format-level issue with the current LKI format version, recorded before any change is proposed
+title: "<short statement of the issue>"
+labels: ["type:finding"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Findings are batched into the next format version's design work. Describe the issue, why it matters, and a direction (not a commitment). A maintainer adds the `source:`, `priority:` and `component:` labels and the milestone.
+  - type: dropdown
+    id: source
+    attributes:
+      label: Source
+      description: Where the finding came from (becomes the source label)
+      options:
+        - scoping — known limitation from the version's design
+        - projection — surfaced by Cedar projection of a spec
+        - drafting — surfaced by writing a spec
+        - migration — surfaced by migrating specs between versions
+        - deployment — surfaced by deploying specs
+        - research — surfaced by external research or analysis
+        - design — surfaced during design work on another finding
+        - implementation — surfaced while implementing tooling
+    validations:
+      required: true
+  - type: input
+    id: surfaced
+    attributes:
+      label: Surfaced during
+      placeholder: e.g. drafting clone_repository@1.0.0
+  - type: textarea
+    id: issue
+    attributes:
+      label: Issue
+      description: What the format can't express or gets wrong. Cite chapters and spec files.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+    validations:
+      required: true
+  - type: textarea
+    id: direction
+    attributes:
+      label: Proposed direction
+      description: A direction, not a commitment. The next version may handle it differently.
+  - type: textarea
+    id: related
+    attributes:
+      label: Related
+      description: Related findings (issue numbers or F-/P-IDs), chapters, design docs

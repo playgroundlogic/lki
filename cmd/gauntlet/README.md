@@ -15,15 +15,13 @@ gauntlet cast --plan <castplan.yaml>   # Execute a cast
 gauntlet quills --cast <cast-id>       # Show quills for a cast
 ```
 
-## Session 3 status
+## Agent and executor
 
-This session implements the gauntlet with a **scripted agent** (predetermined
-tool call sequences) and **stubbed intent execution** (canned results). No
-real Anthropic API calls; no real command execution.
-
-Session 4 wires in:
-- `AnthropicAgent` implementing the same `agent.Agent` interface
-- The real resolver pipeline replacing `intentstub.StubExecutor`
+The CLI drives a **scripted agent** (a predetermined tool-call sequence
+from `--script`), and intent execution uses the **stub executor**
+(canned results; no commands run). For an LLM-driven cast, use
+[`lki-agent`](../lki-agent/). Wiring the real resolver is tracked in
+[#41](https://github.com/playgroundlogic/lki/issues/41); whether this CLI gets an LLM driver is [#66](https://github.com/playgroundlogic/lki/issues/66).
 
 ## Cast plan
 

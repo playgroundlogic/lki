@@ -10,20 +10,20 @@ project. Read it first; it tells you what to read next.
 2. Read [README.md](README.md) for the project elevator pitch
 3. Skim the chapter list in [format/v0.2/LKI_FORMAT.md](format/v0.2/LKI_FORMAT.md) — don't read 3476 lines; just scan section headings until you know what's where
 4. Look at one spec end-to-end (suggest [specs/cli/fetch_url/v2.0.0.yaml](specs/cli/fetch_url/v2.0.0.yaml) — it's the lightest) and its projection
-5. Skim [findings/v0.2.md](findings/v0.2.md) for active design questions
+5. Skim the [project board](https://github.com/orgs/playgroundlogic/projects/4) and the open [findings](https://github.com/playgroundlogic/lki/issues?q=is%3Aopen+label%3Atype%3Afinding) for active work and design questions
 
 **For specific tasks, after the above:**
 
 | Task | Read |
 |---|---|
 | Edit or migrate a spec | [migrations/v0.1-to-v0.2.md](migrations/v0.1-to-v0.2.md) plus the spec in question |
-| Add a new finding | Tail of [findings/v0.2.md](findings/v0.2.md) for the format and tone |
+| Add a new finding | Open an issue with the **Finding** template; see "Project tracking" below |
 | Add a design doc, or unsure where a new doc goes | [DOC_ORGANIZATION.md](DOC_ORGANIZATION.md) |
 | Implement any tool | [TOOLING.md](TOOLING.md) for layout, conventions, and dependencies |
 | Implement `cedar-from-lki` | [cmd/cedar-from-lki/README.md](cmd/cedar-from-lki/README.md), Chapter 9 of format spec, both v2.0.0 projections under [projections/](projections/) |
 | Implement `lki-validate` | [cmd/lki-validate/README.md](cmd/lki-validate/README.md) and the full format spec |
 | Implement `lki-migrate` | [cmd/lki-migrate/README.md](cmd/lki-migrate/README.md) and [migrations/v0.1-to-v0.2.md](migrations/v0.1-to-v0.2.md) |
-| Work on flight plan compiler | [design/flight-plan-format-draft.md](design/flight-plan-format-draft.md) (the structured spec) and [design/flight-plan-goalpost.md](design/flight-plan-goalpost.md) (the design-thinking) |
+| Work on flight plan compiler | [design/flight-plan-format-draft.md](design/flight-plan-format-draft.md) and [cmd/flightplan-compile/README.md](cmd/flightplan-compile/README.md) |
 | Work on the gauntlet / Surface A | [design/agent-integration-contract-draft.md](design/agent-integration-contract-draft.md) and [gauntlet/gauntlet.go](gauntlet/gauntlet.go) |
 | Work on the reference agent | [cmd/lki-agent/README.md](cmd/lki-agent/README.md); see the LLM seam (llm.go) and RunCast (main.go) |
 | Run the demo end-to-end | [demo/README.md](demo/README.md) — start here for the full walkthrough |
@@ -81,16 +81,24 @@ bump is small; the cost of a broken historical record is large.
 ### Findings before changes
 
 When you find an issue with the current shipped format, **record it
-as a finding before proposing any change.** Findings accumulate in
-`findings/v0.<n>.md` (the open one). Each finding documents:
+as a finding before proposing any change.** A finding is a GitHub
+issue labeled `type:finding`, opened with the Finding issue template.
+Each one documents:
 - The issue
 - Why it matters
 - A proposed direction (not commitment)
-- Source tag: `[scoping]`, `[projection]`, `[drafting]`, `[migration]`, `[deployment]`, `[research]`
+- Source, as a `source:` label: `scoping`, `projection`, `drafting`, `migration`, `deployment`, `research`, `design`, `implementation`
 
-When ~15-30 findings accumulate against the current version, that's
-the signal to start the next version's design work. Don't try to fix
-things one-at-a-time within a version — batch them.
+Put it in the next format version's design milestone (currently
+`format v0.3 — Design`). When ~15-30 open findings accumulate there,
+that's the signal to start the next version's design work, through
+that version's triage issue. Don't fix things one-at-a-time within a
+version — batch them.
+
+Findings filed before the move to GitHub keep their F-/P-IDs in the
+issue title; `findings/v0.2.md` maps each ID to its issue so citations
+in immutable artifacts still resolve. `findings/v0.1.md` is closed
+history.
 
 ### Migration is per-version
 
@@ -113,41 +121,39 @@ When migrating new specs, follow the in-tree convention from the start.
 
 ```
 lki/
-├── README.md                              # Project elevator pitch (placeholder; Maya rewrites)
-├── LICENSE                                # Apache 2.0
-├── CLAUDE.md                              # This file
-├── TOOLING.md                             # Tooling overview (Go packages, binaries)
+├── README.md, LICENSE, CHANGELOG.md, CLAUDE.md, TOOLING.md, DOC_ORGANIZATION.md
 ├── go.mod                                 # Go module: github.com/playgroundlogic/lki
-├── .gitignore
+├── .github/ISSUE_TEMPLATE/                # Issue forms (finding)
 │
-├── format/v0.<n>/LKI_FORMAT.md            # Format specification per version
+├── format/v0.<n>/LKI_FORMAT.md            # Format specification per version (immutable once shipped)
+├── specs/cli/<intent>/v<N>.0.0.yaml       # Intent specifications (CLI category), one file per major version
+├── projections/<intent>/v<N>.0.0/         # Cedar projections: schema.cedarschema, policies.cedar, pdp-query.yaml
+├── types/v0.<n>/                          # Shared type catalog (placeholder; extraction pending)
+├── registries/tools/v0.<n>/               # Tool registry (placeholder; extraction pending)
 │
-├── specs/cli/<intent>/v<N>.0.0.yaml       # Intent specifications (CLI category)
-│                                          # Versioned files; one per major version
-│
-├── projections/<intent>/v<N>.0.0/         # Cedar projections from specs
-│   ├── schema.cedarschema                 # Entity types and action types
-│   ├── policies.cedar                     # Safety floor + baseline + tenant template
-│   └── pdp-query.yaml                     # Runtime PDP query shape examples
-│
-├── types/v0.<n>/                          # Shared type catalog (placeholder; extraction deferred)
-├── registries/tools/v0.<n>/               # Tool registry (placeholder; extraction deferred)
-│
-├── findings/v0.<n>.md                     # Findings per format version (open until next ships)
+├── findings/                              # v0.1.md: closed history; v0.2.md: ID → issue pointer stub
 ├── migrations/v0.<n>-to-v0.<n+1>.md       # Migration guides per format transition
-├── decisions/v0.<n>-triage.md             # Triage decisions for version transitions
-├── design/                                # Forward-looking design docs (not yet specs)
-│   └── flight-plan-goalpost.md            # Target user-facing layer above LKI
+├── design/                                # Forward-looking design drafts (not yet specs)
+├── demo/                                  # End-to-end walkthrough and fixtures
 │
-├── cmd/                                   # Tool binaries (Go)
+├── gauntlet/                              # Public Surface A API: StartSession / ToolManifest / Stoop / EndSession
+├── cmd/
 │   ├── cedar-from-lki/                    # Project specs to Cedar artifacts
 │   ├── lki-validate/                      # Validate specs against the format
-│   └── lki-migrate/                       # Mechanical migrations between versions
+│   ├── lki-migrate/                       # Mechanical migrations between versions (stub)
+│   ├── tools-from-lki/                    # Anthropic tool definitions from specs
+│   ├── flightplan-compile/                # Flight plan → cast plan
+│   ├── gauntlet/                          # Cast runner and quill viewer CLI
+│   └── lki-agent/                         # Reference agent (Surface A consumer)
 │
-└── internal/                              # Shared Go packages (not for external import)
-    ├── spec/                              # Parse and validate LKI specs
-    ├── cedar/                             # Emit Cedar artifacts
-    └── projection/                        # Apply Chapter 9 projection rules
+└── internal/
+    ├── spec/, validate/                   # Parse and validate LKI specs
+    ├── projection/, cedar/                # Chapter 9 projection rules and Cedar emission
+    ├── toolspec/                          # JSON Schema / tool definitions
+    ├── flightplan/                        # Flight plan parse, validate, compile
+    ├── cast/, pdp/, agent/                # Cast lifecycle, Cedar PDP wrapper, agent interface
+    ├── resolver/, intentstub/             # Intent execution (real and stub)
+    └── quill/                             # Audit log entries (Chapter 10)
 ```
 
 Directories ending in `/v0.<n>/` are versioned. Directories without
@@ -159,7 +165,7 @@ that may reference multiple versions.
 | Action | Decision rule |
 |---|---|
 | Adding new spec for new intent | Start at `v1.0.0` for the spec's intent version, but use the **current** format version's `lki_version` |
-| Adding new finding | Append to current `findings/v0.<n>.md`; assign next F-NNN number; tag source |
+| Adding new finding | GitHub issue from the Finding template: `type:finding`, `source:`, `priority:`, next format version's design milestone |
 | Fixing typo in shipped format | Allowed as infrastructure metadata cleanup (link targets, formatting) — not semantic content |
 | Adding clarification to shipped format | NO — create new version with the clarification; bump format major version when ready |
 | Adding new capability category | Format-spec-level addition; deferred to next format major version |
@@ -167,25 +173,21 @@ that may reference multiple versions.
 | Adding new tool | Tool registry minor version bump; no format spec change required |
 | Fixing a bug in projection rules | Format-spec-level; deferred to next format major version unless purely cosmetic |
 
-## Open questions and active design
+## Project tracking
 
-These are tracked in [findings/v0.2.md](findings/v0.2.md) but worth
-flagging at the project level:
+All project status lives on GitHub; the repo holds no plan, status,
+progress or TODO files.
 
-**Substantial design work for v0.3:**
-- **F-034** — Compute capability breach handling (soft bounds, approval, budget pools, throttling, degradation)
-- **F-035** — Shell built-ins as Tool entities (write_file uses printf as builtin; format doesn't distinguish)
-- **F-036** — Recursion in conditional cases for capability declarations (write_file's three state_mutation entries pattern is verbose)
-- **F-037** — Map iteration in interpolation grammar (fetch_url's HTTP headers, future env vars / query params)
-- **F-038** — FilePath observed attributes incomplete (`/proc`, `/sys`, `/dev` not categorized; `/home/<other>` not detected)
+- **Board:** [LKI project](https://github.com/orgs/playgroundlogic/projects/4) — Status is Triage / Ready / In progress / Blocked / Done
+- **Milestones:** releases of the tooling (`lki 0.x.0 — …`) and format phases (`format v0.N — Design`), plus `Backlog — post-v0.3`
+- **Labels:** exactly one `type:` (bug, security, feature, finding, docs, chore), one `priority:` (critical, high, medium, low), one or more `component:`; findings also carry a `source:` label
+- **Every issue** gets labels, a milestone and a place on the board. Dependencies use GitHub's blocked-by links; umbrellas use sub-issues.
+- **Decisions and progress** are recorded as issue comments. Version triage happens in a per-version triage issue (v0.3: [#73](https://github.com/playgroundlogic/lki/issues/73)).
+- **Security defects** are filed as private security advisories, with a sanitized public issue for tracking.
 
-**Concrete next-phase work:**
-- **Flight plan compiler** — translates 25-line user-facing flight plans into LKI/Cedar substrate constraints. See [design/flight-plan-goalpost.md](design/flight-plan-goalpost.md).
-- **`cedar-from-lki`** — deterministic projection tool per Chapter 9 of the format spec
-- **`lki-validate`** — spec validation against the format spec
-- **`lki-migrate`** — automated mechanical migrations between format versions
-- **Cast runtime (gauntlet)** — manages cast lifecycle, stoop counter, recall triggers, audit log emission
-- **Agenkit integration** — wires LLM tool calls to LKI intent invocations
+Software releases follow 0.x semver (first release 0.1.0, which
+implements format v0.2). Format and intent versions are independent of
+the software version.
 
 ## Vocabulary
 
@@ -329,5 +331,5 @@ This file evolves as project conventions evolve. Edit it when:
 - Scope is explicitly added or removed
 
 Don't edit this file for transient state (specific findings count,
-specific sprint goals, etc.) — that lives in [findings/](findings/) and
-[design/](design/).
+specific sprint goals, etc.) — that lives in GitHub issues and
+milestones.
