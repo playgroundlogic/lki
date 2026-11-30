@@ -29,6 +29,9 @@ First release. Implements LKI format v0.2.
 ### Security
 - Isolate resolver argument values from command syntax and preserve paths containing spaces.
 - Enforce declared resolver constraints and reject unknown rules.
+- Apply spelling-sensitive path constraints before canonicalization. Perl-mode
+  validation accepts Go-compatible patterns plus bounded lookarounds and atomic
+  groups. Other PCRE constructs fail validation.
 - Use canonical URLs for policy and execution, observe Git state, and authorize each commit path.
 - The PDP fails closed: a `forbid` whose condition can't be evaluated, for example because it reads an absent attribute, now denies. Cedar would otherwise skip it and let a `permit` decide.
 

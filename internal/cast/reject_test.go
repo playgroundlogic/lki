@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,5 +69,12 @@ func TestStoop_CommitDirectoryPathIsRejectedNotThwarted(t *testing.T) {
 	if e == nil || e.IntentOutcome != "Error" || e.Execution == nil || e.Execution.Error == nil ||
 		e.Execution.Error.Type != "constraint_violation" {
 		t.Errorf("quill entry %+v, want intent_outcome Error with constraint_violation", e)
+	}
+
+	res, recall, err = c.ExecuteStoop("remove_files", map[string]any{
+		"paths": []any{"configs/a.yaml", "configs/../report.yaml"},
+	})
+	if err != nil || recall != "" || !res.Rejected || !strings.Contains(res.RejectReason, ".. components") {
+		t.Fatalf("raw traversal should be rejected before canonicalization: result=%+v recall=%q error=%v", res, recall, err)
 	}
 }
