@@ -10,7 +10,7 @@ implements.
 
 ## [Unreleased]
 
-## [0.1.0]
+## [0.1.0] - 2026-11-30
 
 First release. Implements LKI format v0.2.
 
@@ -27,6 +27,7 @@ First release. Implements LKI format v0.2.
 - Budget enforcement: Surface A gains `ReportUsage`. The gauntlet sums reported usage against the plan's token or currency budget and recalls with `budget_exhausted`. `lki-agent` reports every response's usage and prices currency budgets from a built-in list-price table. The cast summary quill records usage and the budget.
 
 ### Security
+- Advisories fixed in this release: GHSA-vxcq-m95m-ppxm, GHSA-g3h7-f86v-685p, GHSA-4xj3-f78x-q6wr, GHSA-5f4v-238q-vv74, GHSA-qjcm-j2j8-5j48.
 - Isolate resolver argument values from command syntax and preserve paths containing spaces.
 - Enforce declared resolver constraints and reject unknown rules.
 - Apply spelling-sensitive path constraints before canonicalization. Perl-mode
@@ -39,3 +40,6 @@ First release. Implements LKI format v0.2.
 - `lki-agent --provider bedrock` reaches Claude through Amazon Bedrock: `bedrock-runtime` with inference-profile model IDs by default, or Claude in Amazon Bedrock (Mantle) with `--bedrock-endpoint mantle`. Currency budgets on Bedrock need explicit prices. Casts open with a user turn, assistant turns (thinking blocks included) are replayed verbatim, `max_tokens` is 16,000, and a refusal ends the cast with `model_refusal`. The demo flight plan and fixtures declare `claude-sonnet-5-5`.
 - Quill `entry_id` is the SHA-256 of the entry's RFC 8785 canonical JSON with `entry_id` excluded. Previously the hash covered an empty `entry_id` field and HTML-escaped strings. IDs in logs written before this change do not verify. The format's §10.2 still says canonical YAML; the change of wording is #100.
 - `lki-agent` runs the model named by the cast plan's `bird`. `--model` is an override, and it warns when it differs from the bird. Quill entries and the Cedar principal carry `bird:<id>` and `model:<id>` labels.
+
+[Unreleased]: https://github.com/playgroundlogic/lki/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/playgroundlogic/lki/releases/tag/v0.1.0
