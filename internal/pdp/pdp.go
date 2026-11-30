@@ -58,6 +58,9 @@ type Decision struct {
 	// Diagnostics contains human-readable explanation strings for the decision.
 	// Used by the quill for thwart-message generation.
 	Diagnostics []string
+	// FailedClosed is true when the request was denied because a forbid
+	// policy could not be evaluated (see Evaluate).
+	FailedClosed bool
 }
 
 // LoadSchema parses Cedar schema text. The schema text is the content of a
@@ -87,6 +90,13 @@ func LoadPolicies(cedarText string) (*Policies, error) {
 // Evaluate runs a single Cedar authorization query against the policies.
 // The schema parameter is retained for API completeness; in v0.1 evaluation
 // proceeds without schema-based validation (cedar-go's validator is experimental).
+//
+// Evaluate fails closed. Cedar skips a policy whose condition raises an
+// evaluation error, such as reading an attribute the request or resource
+// lacks. For a forbid, that silently disables the denial and lets a permit
+// decide (#40). Evaluate therefore denies whenever a forbid policy errors,
+// and reports that forbid as determining. Errors in permit policies keep
+// Cedar's semantics: a skipped permit can only narrow what is allowed.
 func Evaluate(_ *Schema, policies *Policies, query Query) (Decision, error) {
 	if policies == nil || policies.ps == nil {
 		return Decision{}, fmt.Errorf("Evaluate: policies is nil")
@@ -113,16 +123,31 @@ func Evaluate(_ *Schema, policies *Policies, query Query) (Decision, error) {
 		determining = append(determining, string(reason.PolicyID))
 	}
 
-	// Collect diagnostic messages
+	// Collect diagnostic messages; deny on any forbid that errored.
+	allowed := decision == cedar.Allow
+	failedClosed := false
 	var diagnostics []string
 	for _, e := range diag.Errors {
-		diagnostics = append(diagnostics, fmt.Sprintf("policy %s: %s", e.PolicyID, e.Message))
+		msg := fmt.Sprintf("policy %s: %s", e.PolicyID, e.Message)
+		if p := policies.ps.Get(e.PolicyID); p != nil && p.Effect() == cedar.Forbid {
+			if !failedClosed {
+				// The forbids that errored determine the decision now, not
+				// the permits that matched.
+				determining = nil
+			}
+			failedClosed = true
+			allowed = false
+			determining = append(determining, string(e.PolicyID))
+			msg += " (forbid could not be evaluated; denied)"
+		}
+		diagnostics = append(diagnostics, msg)
 	}
 
 	return Decision{
-		Allowed:             decision == cedar.Allow,
+		Allowed:             allowed,
 		DeterminingPolicies: determining,
 		Diagnostics:         diagnostics,
+		FailedClosed:        failedClosed,
 	}, nil
 }
 
