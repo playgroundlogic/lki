@@ -7,7 +7,7 @@ type Entry struct {
 	// Identity and timing
 	EntryID       string `json:"entry_id"`
 	SchemaVersion string `json:"schema_version"` // "0.2"
-	Timestamp     string `json:"timestamp"`       // RFC3339 with millisecond precision
+	Timestamp     string `json:"timestamp"`      // RFC3339 with millisecond precision
 
 	// Cast/stoop context (not in the Chapter 10 schema per se, but required for
 	// the gauntlet's append-only quill log — F-048 notes this gap)
@@ -61,21 +61,21 @@ type IntentRecord struct {
 
 // ResolvedCapability is one fully-expanded capability instance.
 type ResolvedCapability struct {
-	Source   string `json:"source"`   // e.g. "filesystem[0]", "network[0]"
-	Purpose  string `json:"purpose"`  // "user_facing" | "implementation_detail"
-	Details  string `json:"details"`  // human-readable summary
+	Source     string `json:"source"`      // e.g. "filesystem[0]", "network[0]"
+	Purpose    string `json:"purpose"`     // "user_facing" | "implementation_detail"
+	Details    string `json:"details"`     // human-readable summary
 	ActionName string `json:"action_name"` // Cedar action name e.g. "Filesystem::Write"
 	ResourceID string `json:"resource_id"` // entity ID being acted upon
 }
 
 // PDPDecisionRecord records one Cedar PDP evaluation per capability (10.4).
 type PDPDecisionRecord struct {
-	CapabilitySource string        `json:"capability_source"` // e.g. "filesystem[0]"
-	CedarRequest     CedarRequest  `json:"cedar_request"`
-	Decision         string        `json:"decision"` // "Allow" | "Deny"
-	DeterminingPolicies []string   `json:"determining_policies,omitempty"`
-	DeterminingReason   string     `json:"determining_reason,omitempty"`
-	EvaluationDurationMS int64     `json:"evaluation_duration_ms"`
+	CapabilitySource     string       `json:"capability_source"` // e.g. "filesystem[0]"
+	CedarRequest         CedarRequest `json:"cedar_request"`
+	Decision             string       `json:"decision"` // "Allow" | "Deny"
+	DeterminingPolicies  []string     `json:"determining_policies,omitempty"`
+	DeterminingReason    string       `json:"determining_reason,omitempty"`
+	EvaluationDurationMS int64        `json:"evaluation_duration_ms"`
 }
 
 // CedarRequest is the Cedar request shape logged for forensics.
@@ -101,18 +101,18 @@ type ExecutionRecord struct {
 
 // ExecutionError captures failure details per Chapter 10.6.
 type ExecutionError struct {
-	Type            string `json:"type"` // "tool_invocation_failure" | "constraint_violation" | "timeout" | "unexpected"
-	Message         string `json:"message,omitempty"`
-	ExitCode        int    `json:"exit_code,omitempty"`
-	Stderr          string `json:"stderr,omitempty"`
+	Type             string `json:"type"` // "tool_invocation_failure" | "constraint_violation" | "timeout" | "unexpected"
+	Message          string `json:"message,omitempty"`
+	ExitCode         int    `json:"exit_code,omitempty"`
+	Stderr           string `json:"stderr,omitempty"`
 	StructuredReason string `json:"structured_reason,omitempty"`
 }
 
 // CastSummaryRecord is emitted as the final quill entry for a cast.
 type CastSummaryRecord struct {
-	TotalStoops   int    `json:"total_stoops"`
-	AllowedStoops int    `json:"allowed_stoops"`
-	ThwartedStoops int   `json:"thwarted_stoops"`
-	RecallReason  string `json:"recall_reason"`
-	DurationMS    int64  `json:"duration_ms"`
+	TotalStoops    int    `json:"total_stoops"`
+	AllowedStoops  int    `json:"allowed_stoops"`
+	ThwartedStoops int    `json:"thwarted_stoops"`
+	RecallReason   string `json:"recall_reason"`
+	DurationMS     int64  `json:"duration_ms"`
 }

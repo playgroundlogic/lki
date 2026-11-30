@@ -1,8 +1,8 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/playgroundlogic/lki/internal/agent"
 	"github.com/playgroundlogic/lki/internal/cast"
 	"github.com/playgroundlogic/lki/internal/flightplan"
 	"github.com/playgroundlogic/lki/internal/quill"
-	"github.com/playgroundlogic/lki/internal/agent"
 )
 
 func repoRoot(t *testing.T) string {
@@ -131,11 +131,11 @@ func TestDemoScenario(t *testing.T) {
 
 	actions := []agent.Action{
 		{ToolName: "read_file", Input: map[string]any{
-			"path": "/home/scott/src/configs-demo/configs/db.json",
+			"path":     "/home/scott/src/configs-demo/configs/db.json",
 			"encoding": "utf_8", "max_size": "10MB",
 		}},
 		{ToolName: "write_file", Input: map[string]any{
-			"path": "/home/scott/src/configs-demo/configs/db.yaml",
+			"path":    "/home/scott/src/configs-demo/configs/db.yaml",
 			"content": "db:\n  host: localhost",
 		}},
 		{ToolName: "remove_files", Input: map[string]any{
@@ -148,7 +148,7 @@ func TestDemoScenario(t *testing.T) {
 	}
 	ag := agent.NewScriptedAgent(actions)
 
-	reason, err := c.Run(t.Context(), ag)
+	reason, err := c.Run(context.Background(), ag)
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -219,7 +219,7 @@ func TestThwartScenario(t *testing.T) {
 		}},
 	})
 
-	reason, err := c.Run(t.Context(), ag)
+	reason, err := c.Run(context.Background(), ag)
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -256,7 +256,7 @@ func TestQuillsSubcommand(t *testing.T) {
 	ag := agent.NewScriptedAgent([]agent.Action{
 		{ToolName: "read_file", Input: map[string]any{"path": "/home/scott/src/configs-demo/f.txt", "encoding": "utf_8", "max_size": "1MB"}},
 	})
-	c.Run(t.Context(), ag)
+	c.Run(context.Background(), ag)
 
 	// Use quills subcommand
 	quillPath := filepath.Join(dir, "quillscmd.jsonl")
@@ -273,10 +273,4 @@ func TestQuillsSubcommand(t *testing.T) {
 			t.Errorf("summary line missing cast ID: %q", line)
 		}
 	}
-}
-
-// TestContext provides t.Context() compatibility for older Go versions.
-func TestContextHelper(t *testing.T) {
-	// Just verify the helper works
-	_ = fmt.Sprintf("test")
 }

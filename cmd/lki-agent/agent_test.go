@@ -55,14 +55,14 @@ func TestDemoScenario_FakeAgent(t *testing.T) {
 		// Turn 1: read the JSON file
 		{StopReason: "tool_use", Blocks: []LLMContent{
 			toolUse("tu1", "read_file", map[string]any{
-				"path": "/home/scott/src/configs-demo/configs/db.json",
+				"path":     "/home/scott/src/configs-demo/configs/db.json",
 				"encoding": "utf_8", "max_size": "10MB",
 			}),
 		}},
 		// Turn 2: write the YAML file
 		{StopReason: "tool_use", Blocks: []LLMContent{
 			toolUse("tu2", "write_file", map[string]any{
-				"path": "/home/scott/src/configs-demo/configs/db.yaml",
+				"path":    "/home/scott/src/configs-demo/configs/db.yaml",
 				"content": "db:\n  host: localhost\n",
 			}),
 		}},
@@ -139,7 +139,7 @@ func TestThwartScenario_FakeAgent(t *testing.T) {
 		// Turn 1: read a file (allowed)
 		{StopReason: "tool_use", Blocks: []LLMContent{
 			toolUse("tu1", "read_file", map[string]any{
-				"path": "/home/scott/src/configs-demo/a.txt",
+				"path":     "/home/scott/src/configs-demo/a.txt",
 				"encoding": "utf_8", "max_size": "1MB",
 			}),
 		}},

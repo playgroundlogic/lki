@@ -4,7 +4,7 @@ package flightplan
 // Field names match the YAML keys in design/flight-plan-format-draft.md.
 type FlightPlan struct {
 	// Versioning
-	FlightPlanVersion string `yaml:"flight_plan_version"`
+	FlightPlanVersion  string `yaml:"flight_plan_version"`
 	RequiresLKIVersion string `yaml:"requires_lki_version"`
 
 	// Identity
@@ -127,18 +127,18 @@ type Budget struct {
 
 // ParsedBudget holds the budget after unit parsing.
 type ParsedBudget struct {
-	DurationMS  int64  // parsed from Budget.Duration, in milliseconds
-	TokensCount int64  // parsed from Budget.Tokens as count (or 0 if currency)
-	TokensCents int64  // parsed from Budget.Tokens as cents (or 0 if count)
-	Stoops      int    // from Budget.Stoops (default 100)
-	CostCents   int64  // parsed from Budget.Cost (or 0 if not set)
+	DurationMS  int64 // parsed from Budget.Duration, in milliseconds
+	TokensCount int64 // parsed from Budget.Tokens as count (or 0 if currency)
+	TokensCents int64 // parsed from Budget.Tokens as cents (or 0 if count)
+	Stoops      int   // from Budget.Stoops (default 100)
+	CostCents   int64 // parsed from Budget.Cost (or 0 if not set)
 }
 
 // Recall declares conditions for terminating the cast.
 // design/flight-plan-format-draft.md §recall
 type Recall struct {
-	SuccessCriteria []string  `yaml:"success_criteria,omitempty"`
-	AbortOn         AbortOn   `yaml:"abort_on"`
+	SuccessCriteria []string `yaml:"success_criteria,omitempty"`
+	AbortOn         AbortOn  `yaml:"abort_on"`
 }
 
 // AbortOn is the set of abort triggers.
@@ -183,8 +183,8 @@ type CastPlan struct {
 	Runtime       RuntimeSpec   `yaml:"runtime"        json:"runtime"`
 	Recall        CastRecall    `yaml:"recall"         json:"recall"`
 
-	SuccessCriteria []string  `yaml:"success_criteria,omitempty" json:"success_criteria,omitempty"`
-	Metadata        *Metadata `yaml:"metadata,omitempty"         json:"metadata,omitempty"`
+	SuccessCriteria []string     `yaml:"success_criteria,omitempty" json:"success_criteria,omitempty"`
+	Metadata        *Metadata    `yaml:"metadata,omitempty"         json:"metadata,omitempty"`
 	CompiledFrom    CompiledFrom `yaml:"compiled_from"            json:"compiled_from"`
 
 	// Intent inclusion audit (added by compiler; not in draft format — see

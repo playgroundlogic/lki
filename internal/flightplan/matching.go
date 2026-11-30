@@ -21,37 +21,37 @@ type MatchResult struct {
 //
 // Matching rules per design/flight-plan-format-draft.md §scope:
 //
-//   Filesystem (read/write/delete/execute):
-//     Satisfied when scope.workspace is declared. The workspace grants
-//     all filesystem operations on files within the workspace path tree.
-//     (design/flight-plan-format-draft.md: "The agent may read, write,
-//     delete, and execute files within this path and its descendants.")
+//	Filesystem (read/write/delete/execute):
+//	  Satisfied when scope.workspace is declared. The workspace grants
+//	  all filesystem operations on files within the workspace path tree.
+//	  (design/flight-plan-format-draft.md: "The agent may read, write,
+//	  delete, and execute files within this path and its descendants.")
 //
-//   Network (outbound):
-//     Satisfied when scope.network.outbound.permit contains a rule that
-//     covers the spec's declared host/port/protocol, OR when
-//     outbound.default == "permit_all". A spec with network.outbound
-//     capability that has no matching network permit is OMITTED.
+//	Network (outbound):
+//	  Satisfied when scope.network.outbound.permit contains a rule that
+//	  covers the spec's declared host/port/protocol, OR when
+//	  outbound.default == "permit_all". A spec with network.outbound
+//	  capability that has no matching network permit is OMITTED.
 //
-//   Process (spawn):
-//     Satisfied when scope.process.permit contains the target tool name.
-//     If scope.process is absent (the default deny), no process.spawn
-//     capability is satisfied. Exception: commit_changes uses git as a
-//     process spawn but the git scope subsumes it (see StateMutation rule).
+//	Process (spawn):
+//	  Satisfied when scope.process.permit contains the target tool name.
+//	  If scope.process is absent (the default deny), no process.spawn
+//	  capability is satisfied. Exception: commit_changes uses git as a
+//	  process spawn but the git scope subsumes it (see StateMutation rule).
 //
-//   StateMutation (git):
-//     Satisfied when scope.git is declared. The git scope permits commits
-//     to the declared repository. A spec with state_mutation.git that
-//     has no git scope declared is OMITTED.
+//	StateMutation (git):
+//	  Satisfied when scope.git is declared. The git scope permits commits
+//	  to the declared repository. A spec with state_mutation.git that
+//	  has no git scope declared is OMITTED.
 //
-//   Compute:
-//     Always satisfied. Compute capabilities are bounded at runtime via
-//     budget; the flight plan does not need to explicitly permit them.
-//     (design/flight-plan-format-draft.md §budget)
+//	Compute:
+//	  Always satisfied. Compute capabilities are bounded at runtime via
+//	  budget; the flight plan does not need to explicitly permit them.
+//	  (design/flight-plan-format-draft.md §budget)
 //
-//   AccessGrant:
-//     Treated as filesystem-equivalent: satisfied when workspace is declared
-//     and the operation affects paths within the workspace.
+//	AccessGrant:
+//	  Treated as filesystem-equivalent: satisfied when workspace is declared
+//	  and the operation affects paths within the workspace.
 func MatchSpec(s *spec.Spec, fp *FlightPlan) MatchResult {
 	cap := s.Spec.Capability
 
@@ -99,7 +99,7 @@ func MatchSpec(s *spec.Spec, fp *FlightPlan) MatchResult {
 			if !processCapSatisfied(procCap, fp, cap) {
 				return MatchResult{
 					Included: false,
-					Reason:   fmt.Sprintf("process.spawn(%s) not permitted (scope.process.permit does not include %q and scope.git does not subsume it)",
+					Reason: fmt.Sprintf("process.spawn(%s) not permitted (scope.process.permit does not include %q and scope.git does not subsume it)",
 						procCap.Target, procCap.Target),
 				}
 			}
@@ -227,11 +227,11 @@ func processCapSatisfied(procCap spec.ProcessCapability, fp *FlightPlan, cap spe
 // covered by the flight plan's scope.
 //
 // Matching rules:
-//  - GitRepository mutations require scope.git
-//  - FilePath mutations (filesystem-level durability guarantees for writes)
-//    are subsumed by scope.workspace — these are write_file's atomic/fsync
-//    operations, which are implementation details of filesystem writes
-//  - Other mutations require an explicit state_mutations scope entry
+//   - GitRepository mutations require scope.git
+//   - FilePath mutations (filesystem-level durability guarantees for writes)
+//     are subsumed by scope.workspace — these are write_file's atomic/fsync
+//     operations, which are implementation details of filesystem writes
+//   - Other mutations require an explicit state_mutations scope entry
 func stateMutationSatisfied(smCap spec.StateMutationCapability, fp *FlightPlan) bool {
 	// Git mutations require scope.git
 	if strings.HasPrefix(smCap.ResourceType, "GitRepository") {

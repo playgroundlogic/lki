@@ -15,10 +15,11 @@ import (
 // command string per Chapter 6 and Chapter 8.7.
 //
 // The interpolation grammar handles:
-//   {name}             — plain substitution
-//   {name.attr}        — attribute access (url.host, path.parent, etc.)
-//   {name[sep]}        — list join with separator
-//   {name|modifier}    — render modifier (shell_quoted, etc.)
+//
+//	{name}             — plain substitution
+//	{name.attr}        — attribute access (url.host, path.parent, etc.)
+//	{name[sep]}        — list join with separator
+//	{name|modifier}    — render modifier (shell_quoted, etc.)
 //
 // Returns the final command string (may contain shell metacharacters;
 // the caller checks needsShell to decide how to execute it).
@@ -132,7 +133,7 @@ func evaluateMergeTemplate(base string, node yaml.Node, params map[string]any) (
 	type mergeCase struct {
 		When  string `yaml:"when"`
 		Merge struct {
-			AppendAfterBase  string `yaml:"append_after_base"`
+			AppendAfterBase   string `yaml:"append_after_base"`
 			PrependBeforeBase string `yaml:"prepend_before_base"`
 		} `yaml:"merge"`
 	}

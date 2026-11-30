@@ -16,7 +16,7 @@ import (
 //  1. Parameter validation (validate.go)
 //  2. Resolver constraints (validate.go)
 //  3. Cross-parameter constraints (skipped; F-042 gap)
-//  4-7. PDP evaluation (done by internal/cast before calling us)
+//     4-7. PDP evaluation (done by internal/cast before calling us)
 //  8. Implementation selection (selection.go)
 //  9. Template substitution (interpolate.go + construct.go)
 //  10. Execution (execute.go)
@@ -204,10 +204,10 @@ func buildOutput(intentName string, params map[string]any, exec ExecutionResult)
 
 	default:
 		return map[string]any{
-			"intent":     intentName,
-			"stdout":     stdout,
-			"stderr":     stderr,
-			"exit_code":  exec.ExitCode,
+			"intent":    intentName,
+			"stdout":    stdout,
+			"stderr":    stderr,
+			"exit_code": exec.ExitCode,
 		}
 	}
 }

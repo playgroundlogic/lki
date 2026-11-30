@@ -22,12 +22,12 @@ type CompileConfig struct {
 }
 
 // Compile orchestrates the full compilation pipeline:
-//   1. Load + validate the flight plan
-//   2. Load all v0.2 specs from SpecsDir
-//   3. Match specs against the flight plan scope
-//   4. Project Cedar policies for included specs
-//   5. Generate tenant template Cedar from flight plan constraints
-//   6. Assemble and return the CastPlan
+//  1. Load + validate the flight plan
+//  2. Load all v0.2 specs from SpecsDir
+//  3. Match specs against the flight plan scope
+//  4. Project Cedar policies for included specs
+//  5. Generate tenant template Cedar from flight plan constraints
+//  6. Assemble and return the CastPlan
 func Compile(fp *FlightPlan, cfg CompileConfig) (*CastPlan, error) {
 	// Validate the flight plan first
 	if err := Validate(fp); err != nil {

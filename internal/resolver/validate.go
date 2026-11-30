@@ -11,10 +11,10 @@ import (
 // per Chapter 11.2.1 and 11.2.2.
 //
 // Checks:
-//  - Required parameters are present
-//  - Types are syntactically valid (deep type parsing deferred — F-042)
-//  - Parameter-level constraints (spec.Parameter.Constraint) are evaluated
-//    when the constraint is a simple form the resolver can check
+//   - Required parameters are present
+//   - Types are syntactically valid (deep type parsing deferred — F-042)
+//   - Parameter-level constraints (spec.Parameter.Constraint) are evaluated
+//     when the constraint is a simple form the resolver can check
 //
 // Returns a ValidationResult. Invalid ValidationResult means the stoop
 // should fail with intent_outcome: Error, execution.error.type: "constraint_violation".

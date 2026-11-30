@@ -236,12 +236,12 @@ func TestSchemaTypes(t *testing.T) {
 		param    string
 		wantType string
 	}{
-		{"fetch_url", "url", "string"},         // URL@1.x → string (format: uri)
-		{"fetch_url", "timeout", "string"},      // Duration@1.x → string (with pattern)
-		{"fetch_url", "method", "string"},       // enum<GET, HEAD> → string (with enum)
-		{"fetch_url", "output", "string"},       // FilePath@1.x → string
-		{"fetch_url", "headers", "object"},      // map<string,string> → object
-		{"commit_changes", "paths", "array"},    // list<FilePath@1.x> → array
+		{"fetch_url", "url", "string"},               // URL@1.x → string (format: uri)
+		{"fetch_url", "timeout", "string"},           // Duration@1.x → string (with pattern)
+		{"fetch_url", "method", "string"},            // enum<GET, HEAD> → string (with enum)
+		{"fetch_url", "output", "string"},            // FilePath@1.x → string
+		{"fetch_url", "headers", "object"},           // map<string,string> → object
+		{"commit_changes", "paths", "array"},         // list<FilePath@1.x> → array
 		{"commit_changes", "allow_empty", "boolean"}, // bool → boolean
 	}
 

@@ -128,7 +128,7 @@ func TestMatchExample3_Network(t *testing.T) {
 		{"grep_files", true},
 		{"list_directory", true},
 		{"remove_files", true},
-		{"fetch_url", true},      // network outbound permitted
+		{"fetch_url", true},       // network outbound permitted
 		{"commit_changes", false}, // no git scope
 	}
 
