@@ -15,12 +15,13 @@ import (
 // intent-level atomicity per LKI_FORMAT Chapter 11.2.7 (F-006).
 //
 // The mapping from intent capability to Cedar query:
-//   filesystem.read  → Lki::Action::"Filesystem::Read"   resource=FilePath
-//   filesystem.write → Lki::Action::"Filesystem::Write"  resource=FilePath
-//   filesystem.delete → Lki::Action::"Filesystem::Delete" resource=FilePath
-//   network.outbound → Lki::Action::"Network::Outbound"   resource=Host
-//   state_mutation.git → Lki::Action::"StateMutation::Write::Git" resource=GitRepository
-//   process.spawn → Lki::Action::"Process::Spawn"         resource=Tool
+//
+//	filesystem.read  → Lki::Action::"Filesystem::Read"   resource=FilePath
+//	filesystem.write → Lki::Action::"Filesystem::Write"  resource=FilePath
+//	filesystem.delete → Lki::Action::"Filesystem::Delete" resource=FilePath
+//	network.outbound → Lki::Action::"Network::Outbound"   resource=Host
+//	state_mutation.git → Lki::Action::"StateMutation::Write::Git" resource=GitRepository
+//	process.spawn → Lki::Action::"Process::Spawn"         resource=Tool
 //
 // Parameters are mapped to entity IDs and attributes using the spec's
 // parameter declarations. When a capability uses interpolation (e.g. {path}),
@@ -164,8 +165,8 @@ func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, 
 					Principal: principal,
 					Action:    fmt.Sprintf(`Lki::Action::"%s"`, actionName),
 					Resource: pdp.Entity{
-						Type: "Lki::FilePath",
-						ID:   path,
+						Type:       "Lki::FilePath",
+						ID:         path,
 						Attributes: filePathAttributes(path, plan.workingDir),
 					},
 					Context: ctx,
@@ -266,7 +267,7 @@ func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, 
 					Type: "Lki::Tool",
 					ID:   p.Target,
 					Attributes: map[string]any{
-						"name":              p.Target,
+						"name":               p.Target,
 						"is_system_critical": false,
 						"version_available":  "unknown",
 					},

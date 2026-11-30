@@ -281,7 +281,7 @@ func compileDemoPlan(t *testing.T, workspace, root string) *flightplan.CastPlan 
 		Falconer:           "test@lki.test",
 		Scope: flightplan.Scope{
 			Workspace: workspace,
-			Git: &flightplan.GitScope{Repo: workspace, Branch: "main", Push: false},
+			Git:       &flightplan.GitScope{Repo: workspace, Branch: "main", Push: false},
 		},
 		Budget: flightplan.Budget{Duration: "10m", Tokens: "1.00", Stoops: 50},
 		Recall: flightplan.Recall{AbortOn: flightplan.AbortOn{

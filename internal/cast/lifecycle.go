@@ -554,7 +554,7 @@ func LoadCastPlan(path string) (*flightplan.CastPlan, error) {
 	return &plan, nil
 }
 
-func (c *Cast) ID() string       { return c.id }
+func (c *Cast) ID() string        { return c.id }
 func (c *Cast) QuillPath() string { return filepath.Join(c.cfg.QuillDir, c.id+".jsonl") }
 
 func randomCastID() string {

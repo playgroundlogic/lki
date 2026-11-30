@@ -296,7 +296,7 @@ func ProjectSchema(s *spec.Spec) (*Schema, error) {
 	// FilePath (if needed), GitRepository (if needed), Tool (if needed).
 	// fetch_url golden has: Principal, Host, FilePath
 	// commit_changes golden has: Principal, FilePath, GitRepository, Tool (no Host)
-	shared := sharedEntities() // [Principal, Host, FilePath]
+	shared := sharedEntities()                           // [Principal, Host, FilePath]
 	schema.Entities = append(schema.Entities, shared[0]) // Principal always present
 	if needHost {
 		schema.Entities = append(schema.Entities, shared[1]) // Host

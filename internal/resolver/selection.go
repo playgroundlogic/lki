@@ -85,9 +85,9 @@ func SelectImplementation(s *spec.Spec, params map[string]any) (*spec.Implementa
 // These are executed via sh -c. See F-035 (shell built-ins) and F-052.
 func isShellBuiltin(tool string) bool {
 	builtins := map[string]bool{
-		"write":   true, // write_file's virtual tool
-		"printf":  true,
-		"mktemp":  true,
+		"write":  true, // write_file's virtual tool
+		"printf": true,
+		"mktemp": true,
 	}
 	return builtins[tool]
 }

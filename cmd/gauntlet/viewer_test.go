@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/playgroundlogic/lki/internal/cast"
 	"github.com/playgroundlogic/lki/internal/agent"
+	"github.com/playgroundlogic/lki/internal/cast"
 	"github.com/playgroundlogic/lki/internal/flightplan"
 	"github.com/playgroundlogic/lki/internal/quill"
 )
@@ -74,7 +74,7 @@ func runCastAndGetQuills(t *testing.T, fixture string, actions []agent.Action) [
 func TestRenderQuills_DefaultFormat(t *testing.T) {
 	entries := runCastAndGetQuills(t, "example1_json_to_yaml.yaml", []agent.Action{
 		{ToolName: "read_file", Input: map[string]any{
-			"path": "/home/scott/src/configs-demo/test.txt",
+			"path":     "/home/scott/src/configs-demo/test.txt",
 			"encoding": "utf_8", "max_size": "10MB",
 		}},
 	})
@@ -101,7 +101,7 @@ func TestRenderQuills_DefaultFormat(t *testing.T) {
 func TestRenderQuills_WithSummary(t *testing.T) {
 	entries := runCastAndGetQuills(t, "example1_json_to_yaml.yaml", []agent.Action{
 		{ToolName: "read_file", Input: map[string]any{
-			"path": "/home/scott/src/configs-demo/a.txt",
+			"path":     "/home/scott/src/configs-demo/a.txt",
 			"encoding": "utf_8", "max_size": "1MB",
 		}},
 		{ToolName: "write_file", Input: map[string]any{
@@ -129,7 +129,7 @@ func TestRenderQuills_WithSummary(t *testing.T) {
 func TestRenderQuills_JSONMode(t *testing.T) {
 	entries := runCastAndGetQuills(t, "example1_json_to_yaml.yaml", []agent.Action{
 		{ToolName: "read_file", Input: map[string]any{
-			"path": "/home/scott/src/configs-demo/b.txt",
+			"path":     "/home/scott/src/configs-demo/b.txt",
 			"encoding": "utf_8", "max_size": "1MB",
 		}},
 	})
@@ -155,7 +155,7 @@ func TestRenderQuills_JSONMode(t *testing.T) {
 func TestRenderQuills_VerboseIncludesDetails(t *testing.T) {
 	entries := runCastAndGetQuills(t, "example1_json_to_yaml.yaml", []agent.Action{
 		{ToolName: "read_file", Input: map[string]any{
-			"path": "/home/scott/src/configs-demo/c.txt",
+			"path":     "/home/scott/src/configs-demo/c.txt",
 			"encoding": "utf_8", "max_size": "1MB",
 		}},
 	})
@@ -176,7 +176,7 @@ func TestRenderQuills_VerboseIncludesDetails(t *testing.T) {
 func TestRenderQuills_SummaryBlock(t *testing.T) {
 	entries := runCastAndGetQuills(t, "example1_json_to_yaml.yaml", []agent.Action{
 		{ToolName: "read_file", Input: map[string]any{
-			"path": "/home/scott/src/configs-demo/d.txt",
+			"path":     "/home/scott/src/configs-demo/d.txt",
 			"encoding": "utf_8", "max_size": "1MB",
 		}},
 	})

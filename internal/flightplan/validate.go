@@ -38,7 +38,7 @@ func (e *ValidationError) HasErrors() bool {
 type ValidationSeverity int
 
 const (
-	ValidationSeverityError   ValidationSeverity = iota
+	ValidationSeverityError ValidationSeverity = iota
 	ValidationSeverityWarning
 )
 

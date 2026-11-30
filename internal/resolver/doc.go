@@ -7,7 +7,7 @@
 //  3. Cross-parameter constraints (skipped in v1; F-042 noted grammar gap)
 //  4. Conditional capability resolution (done by internal/cast before this)
 //  5. Capability expansion (done by internal/cast before this)
-//  6-7. PDP construction and evaluation (done by internal/cast before this)
+//     6-7. PDP construction and evaluation (done by internal/cast before this)
 //  8. Implementation selection (tool availability, priority ordering)
 //  9. Template substitution (interpolation grammar from Chapter 6)
 //  10. Execution (subprocess with timeout, env scrub, output capture)

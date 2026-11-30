@@ -15,12 +15,12 @@ import (
 type RecallReason string
 
 const (
-	RecallAgentComplete  RecallReason = "agent_complete"
-	RecallThwartedStoop  RecallReason = "thwarted_stoop"
-	RecallStoopLimit     RecallReason = "stoop_limit"
-	RecallTimeout        RecallReason = "timeout"
+	RecallAgentComplete   RecallReason = "agent_complete"
+	RecallThwartedStoop   RecallReason = "thwarted_stoop"
+	RecallStoopLimit      RecallReason = "stoop_limit"
+	RecallTimeout         RecallReason = "timeout"
 	RecallBudgetExhausted RecallReason = "budget_exhausted"
-	RecallExplicit       RecallReason = "explicit"
+	RecallExplicit        RecallReason = "explicit"
 )
 
 // Config configures a cast run.
@@ -50,19 +50,19 @@ type Config struct {
 
 // Cast is one running or completed cast instance.
 type Cast struct {
-	cfg     Config
-	plan    *flightplan.CastPlan
-	schema  *pdp.Schema
+	cfg      Config
+	plan     *flightplan.CastPlan
+	schema   *pdp.Schema
 	policies *pdp.Policies
-	specs   map[string]*spec.Spec // keyed by intent name
+	specs    map[string]*spec.Spec // keyed by intent name
 
 	id        string
 	startTime time.Time
 
-	stoopCounter    int
-	allowedStoops   int
-	thwartedStoops  int
-	recallReason    RecallReason
+	stoopCounter   int
+	allowedStoops  int
+	thwartedStoops int
+	recallReason   RecallReason
 
 	quillWriter *quill.Writer
 }

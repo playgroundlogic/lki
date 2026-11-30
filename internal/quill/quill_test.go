@@ -135,8 +135,8 @@ func TestWriter_AppendOnlyJSONL(t *testing.T) {
 
 func TestSummaryLine_Allow(t *testing.T) {
 	e := &quill.Entry{
-		CastID:      "8f2a3b4c",
-		StoopNumber: 3,
+		CastID:        "8f2a3b4c",
+		StoopNumber:   3,
 		IntentOutcome: "Allow",
 		PDPDecisions: []quill.PDPDecisionRecord{{
 			CapabilitySource: "filesystem[0]",
@@ -166,8 +166,8 @@ func TestSummaryLine_Allow(t *testing.T) {
 
 func TestSummaryLine_Thwart(t *testing.T) {
 	e := &quill.Entry{
-		CastID:      "8f2a3b4c",
-		StoopNumber: 8,
+		CastID:        "8f2a3b4c",
+		StoopNumber:   8,
 		IntentOutcome: "Deny",
 		PDPDecisions: []quill.PDPDecisionRecord{{
 			CapabilitySource: "network[0]",
@@ -175,8 +175,8 @@ func TestSummaryLine_Thwart(t *testing.T) {
 				Action:   `Lki::Action::"Network::Outbound"`,
 				Resource: `Lki::Host::"api.openai.com"`,
 			},
-			Decision:            "Deny",
-			DeterminingPolicies: []string{"no-network-permitted"},
+			Decision:             "Deny",
+			DeterminingPolicies:  []string{"no-network-permitted"},
 			EvaluationDurationMS: 1,
 		}},
 	}

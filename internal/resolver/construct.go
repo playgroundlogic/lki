@@ -94,7 +94,6 @@ func buildEnv(workDir string) []string {
 	return env
 }
 
-
 // normalizeCommand trims whitespace and collapses newlines + leading spaces
 // within a command string. Templates sometimes span multiple lines for
 // readability; the resolver needs them on one line for shell execution.

@@ -15,9 +15,9 @@ import (
 
 // Result is the outcome of a (stubbed) intent execution.
 type Result struct {
-	Output   any    // the intent's return value (type depends on intent)
+	Output     any // the intent's return value (type depends on intent)
 	DurationMS int64
-	Error    error  // non-nil for execution failures (distinct from PDP deny)
+	Error      error // non-nil for execution failures (distinct from PDP deny)
 }
 
 // IntentExecutor executes an intent and returns the result.
@@ -61,7 +61,7 @@ func cannedResult(intent string, params map[string]any) any {
 	case "list_directory":
 		path, _ := params["path"].(string)
 		return map[string]any{
-			"path":    path,
+			"path": path,
 			"entries": []map[string]any{
 				{"name": "file1.txt", "type": "file", "size": 1024},
 				{"name": "file2.yaml", "type": "file", "size": 512},
@@ -88,19 +88,19 @@ func cannedResult(intent string, params map[string]any) any {
 
 	case "commit_changes":
 		return map[string]any{
-			"commit_hash":  "deadbeef1234567890abcdef1234567890abcdef",
-			"short_hash":   "deadbeef",
-			"branch":       "main",
+			"commit_hash":   "deadbeef1234567890abcdef1234567890abcdef",
+			"short_hash":    "deadbeef",
+			"branch":        "main",
 			"files_changed": 1,
 		}
 
 	case "fetch_url":
 		url, _ := params["url"].(string)
 		return map[string]any{
-			"url":           url,
-			"status_code":   200,
-			"bytes":         1024,
-			"content_type":  "application/json",
+			"url":          url,
+			"status_code":  200,
+			"bytes":        1024,
+			"content_type": "application/json",
 		}
 
 	default:

@@ -93,7 +93,7 @@ type Capability struct {
 // CapabilityBase holds fields common to all capability categories.
 // Embedded into the concrete capability types via yaml inline tag.
 type CapabilityBase struct {
-	Purpose     string `yaml:"purpose"`               // "user_facing" | "implementation_detail" | "policy_required"
+	Purpose     string `yaml:"purpose"` // "user_facing" | "implementation_detail" | "policy_required"
 	Description string `yaml:"description,omitempty"`
 	RequiredIf  string `yaml:"required_if,omitempty"` // optional expression
 }
@@ -111,7 +111,7 @@ type NetworkCapability struct {
 // Paths and Recursive use `any` because they may be either literal
 // YAML values OR interpolation strings; downstream type-switches at use.
 type FilesystemCapability struct {
-	CapabilityBase `yaml:",inline"`
+	CapabilityBase  `yaml:",inline"`
 	Operation       string           `yaml:"operation"` // "read" | "write" | "delete" | "execute"
 	Paths           any              `yaml:"paths"`
 	Recursive       any              `yaml:"recursive,omitempty"`       // bool literal or "{interpolation}"
@@ -139,7 +139,7 @@ type ProcessCapability struct {
 // StateMutationCapability declares a higher-level state mutation with
 // the three-axis semantics from Chapter 7.5.
 type StateMutationCapability struct {
-	CapabilityBase `yaml:",inline"`
+	CapabilityBase     `yaml:",inline"`
 	Operation          string `yaml:"operation"`
 	ResourceType       string `yaml:"resource_type"`       // e.g. "GitRepository@1.x"
 	ResourceIdentifier string `yaml:"resource_identifier"` // interpolation
@@ -150,7 +150,7 @@ type StateMutationCapability struct {
 
 // AccessGrantCapability declares capability grants such as mode bits.
 type AccessGrantCapability struct {
-	CapabilityBase `yaml:",inline"`
+	CapabilityBase    `yaml:",inline"`
 	Operation         string `yaml:"operation"` // "set_mode" | "set_owner" | "grant_capability" | "revoke_capability"
 	Resource          string `yaml:"resource"`
 	GrantedCapability string `yaml:"granted_capability"`

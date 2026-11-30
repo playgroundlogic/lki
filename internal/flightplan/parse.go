@@ -83,15 +83,15 @@ func (fp *FlightPlan) SHA256() string {
 // rawFlightPlan is the intermediate unmarshal target that handles
 // polymorphic fields before conversion to FlightPlan.
 type rawFlightPlan struct {
-	FlightPlanVersion  string        `yaml:"flight_plan_version"`
-	RequiresLKIVersion string        `yaml:"requires_lki_version"`
-	Quarry             string        `yaml:"quarry"`
-	Bird               string        `yaml:"bird"`
-	Falconer           string        `yaml:"falconer"`
-	Scope              rawScope      `yaml:"scope"`
-	Budget             Budget        `yaml:"budget"`
-	Recall             rawRecall     `yaml:"recall"`
-	Metadata           *Metadata     `yaml:"metadata,omitempty"`
+	FlightPlanVersion  string    `yaml:"flight_plan_version"`
+	RequiresLKIVersion string    `yaml:"requires_lki_version"`
+	Quarry             string    `yaml:"quarry"`
+	Bird               string    `yaml:"bird"`
+	Falconer           string    `yaml:"falconer"`
+	Scope              rawScope  `yaml:"scope"`
+	Budget             Budget    `yaml:"budget"`
+	Recall             rawRecall `yaml:"recall"`
+	Metadata           *Metadata `yaml:"metadata,omitempty"`
 }
 
 type rawScope struct {
@@ -103,8 +103,8 @@ type rawScope struct {
 }
 
 type rawRecall struct {
-	SuccessCriteria []string     `yaml:"success_criteria,omitempty"`
-	AbortOn         rawAbortOn   `yaml:"abort_on"`
+	SuccessCriteria []string   `yaml:"success_criteria,omitempty"`
+	AbortOn         rawAbortOn `yaml:"abort_on"`
 }
 
 type rawAbortOn struct {
