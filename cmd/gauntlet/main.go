@@ -4,7 +4,7 @@
 // agent through the run loop, enforces Cedar policy on every stoop, and emits
 // quill audit log entries.
 //
-// Session 3: scripted agent + stubbed intent execution.
+// The cast command runs a scripted agent with the LKI resolver.
 // Session 4: real Anthropic agent + real resolver pipeline.
 package main
 
@@ -94,6 +94,7 @@ func runCast(args []string) {
 		SpecsDir: *specsDir,
 		QuillDir: *quillDir,
 		Verbose:  true,
+		Executor: cast.NewResolverExecutor(plan, *specsDir),
 	}
 
 	c, err := cast.NewCast(plan, cfg)

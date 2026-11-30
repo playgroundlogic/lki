@@ -18,6 +18,7 @@ import (
 	"github.com/playgroundlogic/lki/internal/intentstub"
 	"github.com/playgroundlogic/lki/internal/pdp"
 	"github.com/playgroundlogic/lki/internal/quill"
+	"github.com/playgroundlogic/lki/internal/resolver"
 	"github.com/playgroundlogic/lki/internal/spec"
 	"github.com/playgroundlogic/lki/internal/toolspec"
 )
@@ -125,7 +126,7 @@ func buildPoliciesText(plan *flightplan.CastPlan) string {
 // path and the Surface A interceptor path.
 //
 // It increments the stoop counter, builds and evaluates PDP queries, executes
-// the (stubbed) intent if permitted, emits a quill, and checks recall.
+// the intent if permitted, emits a quill, and checks recall.
 // It does NOT call agent.Observe — that is the caller's responsibility.
 //
 // Corresponds to Chapter 11's resolver pipeline (F-006 atomicity enforced).
@@ -456,7 +457,19 @@ func (c *Cast) principalLabels() []string {
 }
 
 func (c *Cast) castWorkingDir() string {
-	for _, line := range strings.Split(c.plan.CedarPolicies.TenantTemplate, "\n") {
+	return planWorkingDir(c.plan)
+}
+
+// NewResolverExecutor uses the same workspace as the cast's Cedar requests.
+func NewResolverExecutor(plan *flightplan.CastPlan, specsDir string) *resolver.Resolver {
+	if specsDir == "" {
+		specsDir = filepath.Join("specs", "cli")
+	}
+	return resolver.NewResolver(specsDir, planWorkingDir(plan))
+}
+
+func planWorkingDir(plan *flightplan.CastPlan) string {
+	for _, line := range strings.Split(plan.CedarPolicies.TenantTemplate, "\n") {
 		if strings.HasPrefix(line, "// workspace: ") {
 			path := strings.TrimPrefix(line, "// workspace: ")
 			// Resolve symlinks so path comparisons work on macOS (/var → /private/var)
