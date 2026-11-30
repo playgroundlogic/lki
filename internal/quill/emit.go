@@ -76,7 +76,15 @@ func SummaryLine(e *Entry) string {
 	// Build the resource/target description
 	target := ""
 	if len(e.PDPDecisions) > 0 {
+		// Describe the decision that determined the outcome: the first
+		// Deny for a thwarted stoop, otherwise the first decision.
 		d := e.PDPDecisions[0]
+		for _, cand := range e.PDPDecisions {
+			if cand.Decision == "Deny" {
+				d = cand
+				break
+			}
+		}
 		// Extract action name (strip Lki::Action:: prefix) and resource ID
 		action := d.CedarRequest.Action
 		if idx := strings.LastIndex(action, "\""); idx > 0 {
@@ -103,8 +111,11 @@ func SummaryLine(e *Entry) string {
 	if outcome == "DENY" {
 		outcome = "THWART"
 		// Add determining policy info
-		if len(e.PDPDecisions) > 0 && len(e.PDPDecisions[0].DeterminingPolicies) > 0 {
-			outcome += "   policy: " + strings.Join(e.PDPDecisions[0].DeterminingPolicies, ",")
+		for _, d := range e.PDPDecisions {
+			if d.Decision == "Deny" && len(d.DeterminingPolicies) > 0 {
+				outcome += "   policy: " + strings.Join(d.DeterminingPolicies, ",")
+				break
+			}
 		}
 	}
 
