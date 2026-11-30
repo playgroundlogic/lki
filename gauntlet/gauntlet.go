@@ -98,6 +98,7 @@ const (
 	RecallTimeout         = cast.RecallTimeout
 	RecallBudgetExhausted = cast.RecallBudgetExhausted
 	RecallModelRefusal    = cast.RecallModelRefusal
+	RecallAgentError      = cast.RecallAgentError
 	RecallExplicit        = cast.RecallExplicit
 )
 

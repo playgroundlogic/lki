@@ -178,6 +178,8 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 			MaxTokens: defaultMaxTokens,
 		})
 		if err != nil {
+			// End the session so the quill still gets its cast summary.
+			gauntlet.EndSession(s, gauntlet.RecallAgentError)
 			return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: LLM: %w", err)
 		}
 
