@@ -277,6 +277,27 @@ func evaluateMergeTemplate(base string, node yaml.Node, params map[string]any) (
 // evaluateMappingNode resolves one parameter_mapping entry (a yaml.Node that
 // is either a plain string value or a cases-structured mapping).
 func evaluateMappingNode(node yaml.Node, params map[string]any) (string, error) {
+	fragment, err := selectMappingValue(node, params)
+	if err != nil {
+		return "", err
+	}
+	for _, match := range commandReference.FindAllStringSubmatch(fragment, -1) {
+		ref, _ := splitModifier(match[1])
+		name, _ := splitListSep(ref)
+		param, attr := splitAttr(name)
+		if _, ok := params[param]; !ok {
+			return "", fmt.Errorf("unresolved reference %q: unknown parameter %q", match[0], param)
+		}
+		switch attr {
+		case "", "host", "port", "scheme", "parent", "basename", "canonical", "seconds":
+		default:
+			return "", fmt.Errorf("unresolved reference %q: unknown attribute %q", match[0], attr)
+		}
+	}
+	return fragment, nil
+}
+
+func selectMappingValue(node yaml.Node, params map[string]any) (string, error) {
 	if node.Kind == 0 {
 		return "", nil
 	}
@@ -290,10 +311,6 @@ func evaluateMappingNode(node yaml.Node, params map[string]any) (string, error) 
 		}
 		if _, ok := m["cases"]; ok {
 			return evaluateCases(node, params)
-		}
-		// resolver_expansion or other special fields
-		if _, ok := m["resolver_expansion"]; ok {
-			return "", nil // resolver-side expansion deferred
 		}
 		return "", fmt.Errorf("unrecognized mapping node structure: %v", keys(m))
 	}
