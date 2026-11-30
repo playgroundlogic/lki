@@ -98,6 +98,12 @@ func main() {
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "lki-agent: %v\n", err)
+		if summary.CastID != "" {
+			fmt.Fprintf(os.Stderr, "  recall:   %s\n", summary.RecallReason)
+			fmt.Fprintf(os.Stderr, "  stoops:   %d allowed, %d thwarted\n", summary.AllowedStoops, summary.ThwartedStoops)
+			fmt.Fprintf(os.Stderr, "  usage:    %d input, %d output tokens, %.2f¢\n", summary.Usage.InputTokens, summary.Usage.OutputTokens, summary.Usage.CostCents)
+			fmt.Fprintf(os.Stderr, "  quill:    %s\n", summary.QuillPath)
+		}
 		os.Exit(1)
 	}
 
@@ -161,6 +167,12 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 	if err != nil {
 		return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: StartSession: %w", err)
 	}
+	// fail ends the session with agent_error, so the quill still gets its
+	// cast summary, and returns that summary with the error.
+	fail := func(err error) (gauntlet.SessionSummary, error) {
+		sum, _ := gauntlet.EndSession(s, gauntlet.RecallAgentError)
+		return sum, err
+	}
 
 	// Get tool manifest and translate to LLM tool format
 	manifest := gauntlet.ToolManifest(s)
@@ -189,9 +201,7 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 			MaxTokens: defaultMaxTokens,
 		})
 		if err != nil {
-			// End the session so the quill still gets its cast summary.
-			gauntlet.EndSession(s, gauntlet.RecallAgentError)
-			return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: LLM: %w", err)
+			return fail(fmt.Errorf("RunCast: LLM: %w", err))
 		}
 
 		// Report this turn's usage against the cast budget.
@@ -203,7 +213,7 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 			CostCents:                price.CostCents(resp.Usage),
 		})
 		if err != nil {
-			return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: %w", err)
+			return fail(fmt.Errorf("RunCast: %w", err))
 		}
 		if budgetRecall != "" {
 			recallReason = budgetRecall
@@ -231,7 +241,7 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 			// Submit stoop through Surface A
 			outcome, err := gauntlet.Stoop(s, block.ToolName, block.ToolInput)
 			if err != nil {
-				return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: Stoop(%s): %w", block.ToolName, err)
+				return fail(fmt.Errorf("RunCast: Stoop(%s): %w", block.ToolName, err))
 			}
 
 			// Convert outcome to tool_result for the LLM
