@@ -71,11 +71,17 @@ type Decision int
 const (
 	Allowed  Decision = iota
 	Thwarted          // Cedar denied the action
+	// Rejected: the request was refused for its inputs before any policy
+	// decision; RejectReason says how to correct it. Not a thwart.
+	Rejected
 )
 
 func (d Decision) String() string {
-	if d == Allowed {
+	switch d {
+	case Allowed:
 		return "Allowed"
+	case Rejected:
+		return "Rejected"
 	}
 	return "Thwarted"
 }
@@ -114,6 +120,9 @@ type StoopOutcome struct {
 	// failed to execute. Agents should report it to the model as a failed
 	// tool call, not as a result.
 	ExecutionError string
+
+	// RejectReason explains a Rejected request and how to correct it.
+	RejectReason string
 
 	// ThwartReason is a human-readable explanation, when Decision == Thwarted.
 	ThwartReason string
@@ -238,7 +247,10 @@ func Stoop(s *Session, intentName string, params map[string]any) (StoopOutcome, 
 	}
 
 	outcome := StoopOutcome{}
-	if result.Allowed {
+	if result.Rejected {
+		outcome.Decision = Rejected
+		outcome.RejectReason = result.RejectReason
+	} else if result.Allowed {
 		outcome.Decision = Allowed
 		outcome.Result = result.Result
 		if result.ExecError != nil {

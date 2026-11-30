@@ -287,6 +287,8 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 // to execute is an error: the model must not read it as an empty result.
 func toolResultContent(outcome gauntlet.StoopOutcome) (string, bool) {
 	switch {
+	case outcome.Decision == gauntlet.Rejected:
+		return fmt.Sprintf("[REJECTED] %s", outcome.RejectReason), true
 	case outcome.Decision != gauntlet.Allowed:
 		return fmt.Sprintf("[THWARTED] %s", outcome.ThwartReason), false
 	case outcome.ExecutionError != "":

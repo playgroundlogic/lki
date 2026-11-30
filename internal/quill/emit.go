@@ -103,6 +103,10 @@ func SummaryLine(e *Entry) string {
 			}
 		}
 		target = action + " " + resourceID
+	} else if e.EntryType != "cast_summary" && e.Intent.Name != "" {
+		// No policy decision (for example, a request rejected for its
+		// inputs): name the intent.
+		target = e.Intent.Name
 	} else if e.EntryType == "cast_summary" && e.CastSummary != nil {
 		return fmt.Sprintf("cast/%s recall  %s", e.CastID, e.CastSummary.RecallReason)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -30,8 +31,12 @@ type StoopResult struct {
 	ThwartPolicies []string // Cedar policy IDs when !Allowed
 	// ExecError is set when the stoop was Allowed but the intent failed to
 	// execute (for example, the tool exited non-zero).
-	ExecError  error
-	QuillEntry *quill.Entry
+	ExecError error
+	// Rejected is set when the request was refused for its inputs before
+	// any policy decision (see RequestError); RejectReason says why.
+	Rejected     bool
+	RejectReason string
+	QuillEntry   *quill.Entry
 }
 
 // NewCast initializes a Cast from a cast plan.
@@ -154,6 +159,15 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 	principal := c.castPrincipal()
 	queries, err := buildPDPQueries(intentSpec, params, principal, c.id)
 	if err != nil {
+		var rej *RequestError
+		if errors.As(err, &rej) {
+			e := c.buildRejectEntry(c.stoopCounter, toolName, params, rej.Reason, start)
+			c.emitQuill(e)
+			if c.cfg.Verbose {
+				fmt.Println(quill.SummaryLine(e))
+			}
+			return StoopResult{Rejected: true, RejectReason: rej.Reason, QuillEntry: e}, "", nil
+		}
 		return StoopResult{}, "", fmt.Errorf("buildPDPQueries(%s): %w", toolName, err)
 	}
 
@@ -491,6 +505,20 @@ func (c *Cast) buildAllowEntry(stoop int, toolName string, params map[string]any
 			ActionName: actionName,
 			ResourceID: q.Query.Resource.ID,
 		})
+	}
+	return e
+}
+
+// buildRejectEntry records a request refused for its inputs (RequestError).
+func (c *Cast) buildRejectEntry(stoop int, toolName string, params map[string]any, reason string, start time.Time) *quill.Entry {
+	e := c.baseEntry(stoop, toolName, params)
+	e.IntentOutcome = "Error"
+	now := quill.NowFrom(c.cfg.Now())
+	e.Execution = &quill.ExecutionRecord{
+		StartedAt:   quill.NowFrom(start),
+		CompletedAt: now,
+		Result:      "failure",
+		Error:       &quill.ExecutionError{Type: "constraint_violation", Message: reason},
 	}
 	return e
 }
