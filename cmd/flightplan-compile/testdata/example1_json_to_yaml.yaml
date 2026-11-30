@@ -7,7 +7,7 @@ quarry: |
   Delete the .json files after successful migration.
   Commit the result with message "Migrate configs to YAML".
 
-bird: claude-sonnet-4-6
+bird: claude-sonnet-5-5
 falconer: scott@playgroundlogic.co
 
 scope:

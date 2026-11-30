@@ -37,18 +37,18 @@ func TestPrice_CostCents(t *testing.T) {
 
 func TestRunCast_RecallsWhenBudgetExhausted(t *testing.T) {
 	root := repoRoot(t)
-	plan := compilePlan(t, "example1_json_to_yaml.yaml") // tokens: 50¢, bird claude-sonnet-4-6
+	plan := compilePlan(t, "example1_json_to_yaml.yaml") // tokens: 50¢, bird claude-sonnet-5-5 ($2/MTok in)
 	if plan.Runtime.CostLimitResource != "cents" || plan.Runtime.CostLimitUnits != 50 {
 		t.Fatalf("fixture budget changed: %d %s", plan.Runtime.CostLimitUnits, plan.Runtime.CostLimitResource)
 	}
 	dir := t.TempDir()
 	read := func(id string) LLMResponse {
-		return LLMResponse{StopReason: "tool_use", Usage: LLMUsage{InputTokens: 100_000}, // 30¢ at $3/MTok
+		return LLMResponse{StopReason: "tool_use", Usage: LLMUsage{InputTokens: 100_000}, // 20¢ at $2/MTok
 			Blocks: []LLMContent{toolUse(id, "read_file", map[string]any{
 				"path": "/home/scott/src/configs-demo/configs/db.json", "encoding": "utf_8", "max_size": "10MB",
 			})}}
 	}
-	fake := NewFakeLLM([]LLMResponse{read("t1"), read("t2"), read("t3")})
+	fake := NewFakeLLM([]LLMResponse{read("t1"), read("t2"), read("t3"), read("t4")})
 	sum, err := RunCast(context.Background(), plan, fake, RunConfig{
 		CastID: "budget", SpecsDir: filepath.Join(root, "specs", "cli"), QuillDir: dir,
 	})
@@ -58,9 +58,10 @@ func TestRunCast_RecallsWhenBudgetExhausted(t *testing.T) {
 	if sum.RecallReason != gauntlet.RecallBudgetExhausted {
 		t.Errorf("recall = %q, want budget_exhausted", sum.RecallReason)
 	}
-	// Turn 1 (30¢) runs its stoop; turn 2 reaches 60¢ and recalls first.
-	if sum.TotalStoops != 1 || len(fake.Models) != 2 {
-		t.Errorf("stoops=%d model calls=%d, want 1 and 2", sum.TotalStoops, len(fake.Models))
+	// Turns 1 and 2 (20¢ each) run their stoops; turn 3 reaches 60¢ and
+	// recalls before its stoop.
+	if sum.TotalStoops != 2 || len(fake.Models) != 3 {
+		t.Errorf("stoops=%d model calls=%d, want 2 and 3", sum.TotalStoops, len(fake.Models))
 	}
 	entries, err := quill.ReadAll(filepath.Join(dir, "budget.jsonl"))
 	if err != nil {
@@ -71,7 +72,7 @@ func TestRunCast_RecallsWhenBudgetExhausted(t *testing.T) {
 		t.Fatalf("cast summary has no usage record: %+v", last.CastSummary)
 	}
 	u := last.CastSummary.Usage
-	if u.InputTokens != 200_000 || math.Abs(u.CostCents-60) > 1e-9 || u.BudgetLimit != 50 ||
+	if u.InputTokens != 300_000 || math.Abs(u.CostCents-60) > 1e-9 || u.BudgetLimit != 50 ||
 		u.BudgetResource != "cents" || !u.BudgetExhausted {
 		t.Errorf("usage record = %+v", u)
 	}
