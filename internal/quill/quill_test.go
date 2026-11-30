@@ -224,3 +224,23 @@ func TestCastSummaryLine(t *testing.T) {
 		t.Errorf("missing recall reason: %q", line)
 	}
 }
+
+// A thwart's summary line names the denying decision, not the first one.
+func TestSummaryLine_ThwartNamesDenyingPolicy(t *testing.T) {
+	e := &quill.Entry{
+		CastID: "c", StoopNumber: 5, IntentOutcome: "Deny",
+		PDPDecisions: []quill.PDPDecisionRecord{
+			{Decision: "Allow", DeterminingPolicies: []string{"policy14"},
+				CedarRequest: quill.CedarRequest{Action: `Lki::Action::"Filesystem::Write"`, Resource: `Lki::FilePath::"/ws/a.yaml"`}},
+			{Decision: "Deny", DeterminingPolicies: []string{"policy21"},
+				CedarRequest: quill.CedarRequest{Action: `Lki::Action::"Filesystem::Write"`, Resource: `Lki::FilePath::"/ws"`}},
+		},
+	}
+	line := quill.SummaryLine(e)
+	if !strings.Contains(line, "policy: policy21") || strings.Contains(line, "policy14") {
+		t.Errorf("summary line names the wrong policy: %q", line)
+	}
+	if !strings.Contains(line, "Filesystem::Write /ws ") {
+		t.Errorf("summary line names the wrong resource: %q", line)
+	}
+}

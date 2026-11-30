@@ -441,9 +441,26 @@ func firstStringValue(v any) string {
 	return fmt.Sprintf("%v", v)
 }
 
-// extractAttr tries to pull a URL attribute (host, port, scheme) from a URL string.
-func extractAttr(urlStr, attr string) string {
-	return spec.URLAttribute(urlStr, attr)
+// extractAttr returns an attribute of a parameter value: a FilePath
+// attribute (parent, basename, canonical) or a URL attribute (host, port,
+// scheme, ...). FilePath parameters are already canonical when capability
+// paths are resolved (CanonicalizeFilePaths runs first).
+func extractAttr(value, attr string) string {
+	switch attr {
+	case "parent":
+		if value == "" {
+			return ""
+		}
+		return filepath.Dir(value)
+	case "basename":
+		if value == "" {
+			return ""
+		}
+		return filepath.Base(value)
+	case "canonical":
+		return value
+	}
+	return spec.URLAttribute(value, attr)
 }
 
 // resolveFilePaths returns the concrete file paths from a capability's paths field.
