@@ -517,8 +517,12 @@ func applySingleModifier(s, mod string) string {
 	case "url_encoded":
 		return urlEncode(s)
 	case "json_escaped":
-		encoded, _ := json.Marshal(s)
-		return string(encoded[1 : len(encoded)-1])
+		var encoded strings.Builder
+		encoder := json.NewEncoder(&encoded)
+		encoder.SetEscapeHTML(false)
+		// Encoding a string into a strings.Builder cannot fail.
+		_ = encoder.Encode(s)
+		return encoded.String()[1 : encoded.Len()-2]
 	}
 	return s
 }
