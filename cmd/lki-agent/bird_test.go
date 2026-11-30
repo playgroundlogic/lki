@@ -26,6 +26,7 @@ func runOneRead(t *testing.T, model string) (*FakeLLM, []*quill.Entry, string) {
 	})
 	if _, err := RunCast(context.Background(), plan, fake, RunConfig{
 		CastID: "bird", SpecsDir: filepath.Join(root, "specs", "cli"), QuillDir: dir, Model: model,
+		Price: Price{InputPerMTok: 1, OutputPerMTok: 1}, // the override model has no list price
 	}); err != nil {
 		t.Fatalf("RunCast: %v", err)
 	}

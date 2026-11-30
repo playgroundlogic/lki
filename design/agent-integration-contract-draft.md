@@ -175,12 +175,20 @@ Stoop(session, intentName, params) -> StoopOutcome
     In guard mode sessionStatus is always Running. In cast mode it
     becomes Recalled when a lifecycle limit is hit.
 
+ReportUsage(session, usage) -> RecallReason
+    Report one model turn's token usage (and its cost, when the
+    budget is a currency amount). LKI sees stoops, not model calls,
+    so the agent reports usage after every response. Returns
+    BudgetExhausted when the cast budget is spent and the plan
+    recalls on exhaustion; later Stoops are thwarted.
+
 EndSession(session) -> SessionSummary
     Explicit termination. Returns the cast/session summary and
     finalizes the quill log.
 ```
 
-That is the entire contract surface LKI exposes. Four operations.
+That is the entire contract surface LKI exposes. Five operations
+(ReportUsage was added for budget enforcement, #42).
 Everything an agent framework needs to integrate.
 
 ### Surface B — adapter responsibilities (what the framework provides)
@@ -397,7 +405,7 @@ wasted, but its role is now clear:
   contract.
 
 - **The published contract is Surface A** (the gauntlet API:
-  `StartSession / ToolManifest / Stoop / EndSession`). This is the
+  `StartSession / ToolManifest / Stoop / ReportUsage / EndSession`). This is the
   interceptor-model API that frameworks adapt to.
 
 - **The gauntlet core is shared.** Cast lifecycle, PDP enforcement,

@@ -130,6 +130,19 @@ type SessionSummary struct {
 	RecallReason   RecallReason
 	DurationMS     int64
 	QuillPath      string
+	// Usage is the total LLM usage reported with ReportUsage.
+	Usage Usage
+}
+
+// Usage is the LLM usage of one model turn, reported with ReportUsage.
+type Usage struct {
+	InputTokens              int64
+	OutputTokens             int64
+	CacheCreationInputTokens int64
+	CacheReadInputTokens     int64
+	// CostCents is the turn's cost in US cents at the bird's pricing.
+	// Required when the plan's token budget is a currency amount.
+	CostCents float64
 }
 
 // ── Surface A ─────────────────────────────────────────────────────────────────
@@ -192,6 +205,16 @@ func Stoop(s *Session, intentName string, params map[string]any) (StoopOutcome, 
 		return StoopOutcome{}, fmt.Errorf("Stoop: session is already ended")
 	}
 
+	// A cast whose budget is exhausted takes no further stoops.
+	if recall := s.c.CheckBudgetRecall(); recall != "" {
+		return StoopOutcome{
+			Decision:      Thwarted,
+			ThwartReason:  "cast budget exhausted",
+			SessionStatus: Recalled,
+			RecallReason:  recall,
+		}, nil
+	}
+
 	// Check timeout before processing
 	if recall := s.c.CheckTimeoutRecall(); recall != "" {
 		return StoopOutcome{
@@ -227,6 +250,26 @@ func Stoop(s *Session, intentName string, params map[string]any) (StoopOutcome, 
 	return outcome, nil
 }
 
+// ReportUsage records the LLM usage of one model turn against the cast
+// budget. Agents call it after every model response, including the last,
+// because the gauntlet sees stoops, not model calls. When the budget is
+// exhausted and the plan recalls on exhaustion, it returns
+// RecallBudgetExhausted: the agent stops and calls EndSession with it, and
+// further Stoop calls are thwarted. A budget given as a currency amount
+// needs CostCents on every report.
+func ReportUsage(s *Session, u Usage) (RecallReason, error) {
+	if s.done {
+		return "", fmt.Errorf("ReportUsage: session is already ended")
+	}
+	return s.c.ReportUsage(cast.Usage{
+		InputTokens:              u.InputTokens,
+		OutputTokens:             u.OutputTokens,
+		CacheCreationInputTokens: u.CacheCreationInputTokens,
+		CacheReadInputTokens:     u.CacheReadInputTokens,
+		CostCents:                u.CostCents,
+	})
+}
+
 // EndSession terminates the session explicitly. It emits the cast-summary
 // quill, finalizes the quill log, and returns a summary.
 // Call this whether the cast ended normally or was recalled.
@@ -256,6 +299,9 @@ func EndSession(s *Session, reason RecallReason) (SessionSummary, error) {
 		RecallReason:   reason,
 		DurationMS:     durationMS,
 		QuillPath:      s.c.QuillPath(),
+		Usage: func(u cast.Usage) Usage {
+			return Usage{u.InputTokens, u.OutputTokens, u.CacheCreationInputTokens, u.CacheReadInputTokens, u.CostCents}
+		}(s.c.Usage()),
 	}, nil
 }
 

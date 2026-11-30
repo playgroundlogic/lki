@@ -27,6 +27,8 @@ lki-agent --plan <castplan.yaml>
 Flags:
   --plan <path>      Compiled cast plan (from flightplan-compile) [required]
   --model <name>     Override the cast plan's bird (default: the plan's bird; a warning is printed when they differ)
+  --input-usd-per-mtok, --output-usd-per-mtok <n>
+                     Price override for currency budgets (default: built-in list price for the bird)
   --specs-dir <path> LKI specs directory (default: ./specs/cli)
   --quill-dir <path> Quill log directory (default: .lki/quills)
   --verbose          Print stoop summary lines (default: true)

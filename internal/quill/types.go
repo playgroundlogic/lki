@@ -116,4 +116,18 @@ type CastSummaryRecord struct {
 	ThwartedStoops int    `json:"thwarted_stoops"`
 	RecallReason   string `json:"recall_reason"`
 	DurationMS     int64  `json:"duration_ms"`
+	// Usage is the LLM usage the agent reported, with the cast budget.
+	Usage *UsageRecord `json:"usage,omitempty"`
+}
+
+// UsageRecord records reported LLM usage against the cast budget.
+type UsageRecord struct {
+	InputTokens              int64   `json:"input_tokens"`
+	OutputTokens             int64   `json:"output_tokens"`
+	CacheCreationInputTokens int64   `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     int64   `json:"cache_read_input_tokens"`
+	CostCents                float64 `json:"cost_cents"`
+	BudgetLimit              int64   `json:"budget_limit"`    // in BudgetResource units; -1 unlimited
+	BudgetResource           string  `json:"budget_resource"` // "tokens" | "cents"
+	BudgetExhausted          bool    `json:"budget_exhausted"`
 }

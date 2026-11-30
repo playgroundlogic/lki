@@ -33,7 +33,7 @@ func TestCompileExample1_JSONToYAML(t *testing.T) {
 	if plan.CastPlanVersion != "0.1" {
 		t.Errorf("CastPlanVersion: got %q", plan.CastPlanVersion)
 	}
-	if plan.Bird != "claude-sonnet-4-5" {
+	if plan.Bird != "claude-sonnet-4-6" {
 		t.Errorf("Bird: got %q", plan.Bird)
 	}
 

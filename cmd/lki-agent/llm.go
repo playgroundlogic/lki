@@ -45,6 +45,15 @@ type LLMTool struct {
 type LLMResponse struct {
 	StopReason string
 	Blocks     []LLMContent
+	Usage      LLMUsage
+}
+
+// LLMUsage is the token usage of one model response.
+type LLMUsage struct {
+	InputTokens              int64
+	OutputTokens             int64
+	CacheCreationInputTokens int64
+	CacheReadInputTokens     int64
 }
 
 type AnthropicLLM struct {
@@ -131,7 +140,16 @@ func (a *AnthropicLLM) Complete(ctx context.Context, req LLMRequest) (LLMRespons
 		}
 	}
 
-	return LLMResponse{StopReason: string(resp.StopReason), Blocks: blocks}, nil
+	return LLMResponse{
+		StopReason: string(resp.StopReason),
+		Blocks:     blocks,
+		Usage: LLMUsage{
+			InputTokens:              resp.Usage.InputTokens,
+			OutputTokens:             resp.Usage.OutputTokens,
+			CacheCreationInputTokens: resp.Usage.CacheCreationInputTokens,
+			CacheReadInputTokens:     resp.Usage.CacheReadInputTokens,
+		},
+	}, nil
 }
 
 type FakeLLM struct {

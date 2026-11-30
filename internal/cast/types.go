@@ -54,6 +54,23 @@ type Config struct {
 	Model string
 }
 
+// Usage is LLM consumption for one or more model turns, reported by the
+// agent (the cast sees stoops, not model calls).
+type Usage struct {
+	InputTokens              int64
+	OutputTokens             int64
+	CacheCreationInputTokens int64
+	CacheReadInputTokens     int64
+	// CostCents is the cost in US cents at the bird's pricing, computed by
+	// the reporter. Required when the plan's budget is denominated in cents.
+	CostCents float64
+}
+
+// Tokens is the total token count across all categories.
+func (u Usage) Tokens() int64 {
+	return u.InputTokens + u.OutputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens
+}
+
 // Cast is one running or completed cast instance.
 type Cast struct {
 	cfg      Config
@@ -68,7 +85,10 @@ type Cast struct {
 	stoopCounter   int
 	allowedStoops  int
 	thwartedStoops int
-	recallReason   RecallReason
+
+	usage           Usage // accumulated reported usage
+	budgetExhausted bool
+	recallReason    RecallReason
 
 	quillWriter *quill.Writer
 }

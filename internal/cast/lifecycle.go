@@ -208,6 +208,57 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 	}, recall, nil
 }
 
+// ReportUsage adds one model turn's usage to the cast total and checks it
+// against the plan's budget (Runtime.CostLimitUnits in
+// Runtime.CostLimitResource units: "tokens" or "cents"; <= 0 means
+// unlimited). When the total reaches the limit, the budget is exhausted;
+// if the plan recalls on budget exhaustion, RecallBudgetExhausted is
+// returned. A cents budget requires the reporter to price its usage.
+func (c *Cast) ReportUsage(u Usage) (RecallReason, error) {
+	if u.InputTokens < 0 || u.OutputTokens < 0 || u.CacheCreationInputTokens < 0 ||
+		u.CacheReadInputTokens < 0 || u.CostCents < 0 {
+		return "", fmt.Errorf("ReportUsage: negative usage %+v", u)
+	}
+	limit, resource := c.plan.Runtime.CostLimitUnits, c.plan.Runtime.CostLimitResource
+	if resource == "cents" && limit > 0 && u.Tokens() > 0 && u.CostCents == 0 {
+		return "", fmt.Errorf("ReportUsage: the budget is %d cents but usage was reported without CostCents; price it at the bird's rates", limit)
+	}
+	c.usage.InputTokens += u.InputTokens
+	c.usage.OutputTokens += u.OutputTokens
+	c.usage.CacheCreationInputTokens += u.CacheCreationInputTokens
+	c.usage.CacheReadInputTokens += u.CacheReadInputTokens
+	c.usage.CostCents += u.CostCents
+
+	if limit <= 0 {
+		return "", nil
+	}
+	var spent float64
+	switch resource {
+	case "tokens":
+		spent = float64(c.usage.Tokens())
+	case "cents":
+		spent = c.usage.CostCents
+	default:
+		return "", fmt.Errorf("ReportUsage: unknown budget resource %q", resource)
+	}
+	if spent >= float64(limit) {
+		c.budgetExhausted = true
+	}
+	return c.CheckBudgetRecall(), nil
+}
+
+// CheckBudgetRecall returns RecallBudgetExhausted once the budget is
+// exhausted and the plan recalls on exhaustion; otherwise "".
+func (c *Cast) CheckBudgetRecall() RecallReason {
+	if c.budgetExhausted && c.plan.Recall.AbortOnBudgetExhausted {
+		return RecallBudgetExhausted
+	}
+	return ""
+}
+
+// Usage returns the usage reported so far.
+func (c *Cast) Usage() Usage { return c.usage }
+
 // Run executes the cast loop until recall (Model 1 host-drives path).
 // ag is the agent driving the cast. ctx can be cancelled for explicit recall.
 // This calls ExecuteStoop for each stoop, then calls ag.Observe.
@@ -505,6 +556,7 @@ func (c *Cast) emitCastSummary(reason RecallReason) {
 			ThwartedStoops: c.thwartedStoops,
 			RecallReason:   string(reason),
 			DurationMS:     elapsed,
+			Usage:          c.usageRecord(),
 		},
 	}
 	c.quillWriter.Write(e)
@@ -593,4 +645,23 @@ func firstLine(s string) string {
 		}
 	}
 	return s
+}
+
+// usageRecord summarizes reported usage and the budget for the cast
+// summary quill; nil when nothing was reported and no budget applies.
+func (c *Cast) usageRecord() *quill.UsageRecord {
+	limit := c.plan.Runtime.CostLimitUnits
+	if c.usage.Tokens() == 0 && c.usage.CostCents == 0 && limit == 0 {
+		return nil
+	}
+	return &quill.UsageRecord{
+		InputTokens:              c.usage.InputTokens,
+		OutputTokens:             c.usage.OutputTokens,
+		CacheCreationInputTokens: c.usage.CacheCreationInputTokens,
+		CacheReadInputTokens:     c.usage.CacheReadInputTokens,
+		CostCents:                c.usage.CostCents,
+		BudgetLimit:              limit,
+		BudgetResource:           c.plan.Runtime.CostLimitResource,
+		BudgetExhausted:          c.budgetExhausted,
+	}
 }
