@@ -217,8 +217,8 @@ func boundedPattern(value string, flags syntax.Flags) bool {
 	return check(pattern, false)
 }
 
-// pcrePatternForComplexity represents lookarounds as groups for the complexity
-// check. Their contents remain in the AST, including any nested repetitions.
+// pcrePatternForComplexity represents lookarounds and atomic groups as groups
+// for the complexity check. Their contents remain in the AST.
 // The original pattern goes to the selected tool for PCRE syntax checking.
 func pcrePatternForComplexity(pattern string) string {
 	var projected strings.Builder
@@ -261,7 +261,7 @@ scan:
 			i = end
 			continue
 		case pattern[i] == '(':
-			for _, opener := range []string{"(?<=", "(?<!", "(?=", "(?!"} {
+			for _, opener := range []string{"(?<=", "(?<!", "(?=", "(?!", "(?>"} {
 				if strings.HasPrefix(pattern[i:], opener) {
 					// Keep a capturing group so the syntax simplifier can't
 					// discard the boundary while analyzing repetition.
