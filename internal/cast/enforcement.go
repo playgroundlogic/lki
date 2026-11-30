@@ -212,7 +212,7 @@ func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, 
 						ID:   repoPath,
 						Attributes: map[string]any{
 							"canonical_path":            repoPath,
-							"working_dir_rooted":        strings.HasPrefix(ResolvePath(repoPath), ResolvePath(plan.workingDir)),
+							"working_dir_rooted":        IsWithinDir(ResolvePath(repoPath), ResolvePath(plan.workingDir)),
 							"current_branch":            "main",
 							"has_uncommitted_changes":   true,
 							"is_detached_head":          false,
@@ -518,7 +518,7 @@ func filePathAttributes(path, workingDir string) map[string]any {
 	// Resolve symlinks for accurate prefix comparison
 	resolvedPath := ResolvePath(path)
 	resolvedWorkingDir := ResolvePath(workingDir)
-	isWithin := resolvedWorkingDir != "" && strings.HasPrefix(resolvedPath, resolvedWorkingDir)
+	isWithin := IsWithinDir(resolvedPath, resolvedWorkingDir)
 	isSystem := isSystemPath(resolvedPath)
 	return map[string]any{
 		"canonical":             path,
@@ -533,6 +533,24 @@ func filePathAttributes(path, workingDir string) map[string]any {
 
 // resolvePath resolves symlinks in a path, falling back to the original
 // if resolution fails (e.g. path doesn't exist yet).
+// IsWithinDir reports whether path is root or lies beneath it. Both are
+// compared after filepath.Clean, on whole path components: "/a/b" is not
+// within "/a/bc". An empty root contains nothing. Callers pass resolved
+// (symlink-free) paths.
+func IsWithinDir(path, root string) bool {
+	if path == "" || root == "" {
+		return false
+	}
+	path, root = filepath.Clean(path), filepath.Clean(root)
+	if path == root {
+		return true
+	}
+	if !strings.HasSuffix(root, string(filepath.Separator)) {
+		root += string(filepath.Separator)
+	}
+	return strings.HasPrefix(path, root)
+}
+
 // ResolvePath resolves symlinks in a path, falling back gracefully.
 // When the path doesn't exist (e.g. a file about to be created), resolves
 // the nearest existing ancestor directory and appends the remainder.
