@@ -94,25 +94,25 @@ func gitPolicyPaths(repo string, explicit any, staged []string) ([]string, error
 		for _, item := range paths {
 			path, ok := item.(string)
 			if !ok {
-				return nil, fmt.Errorf("expected a string for each Git path")
+				return nil, rejectRequest("commit_changes paths must be a list of strings")
 			}
 			requested = append(requested, path)
 		}
 	default:
-		return nil, fmt.Errorf("expected a list of Git paths")
+		return nil, rejectRequest("commit_changes paths must be a list of file paths")
 	}
 	seen := make(map[string]bool)
 	var result []string
 	add := func(path string, exact bool) error {
 		canonical := canonicalizePath(path, repo)
 		if path == "" || canonical == repo || !IsWithinDir(canonical, repo) {
-			return fmt.Errorf("Git path must be within the repository")
+			return rejectRequest("commit_changes path %q is not inside the repository", path)
 		}
 		if exact {
 			// An explicit directory would cause git add to discover paths after
 			// authorization. Require individual paths for the staged-path policy.
 			if info, err := os.Stat(canonical); err == nil && info.IsDir() {
-				return fmt.Errorf("Git staging requires individual file paths")
+				return rejectRequest("commit_changes path %q is a directory; list each file to stage (including deleted files) in paths", path)
 			} else if err != nil && !os.IsNotExist(err) {
 				return fmt.Errorf("inspect Git path: %w", err)
 			}

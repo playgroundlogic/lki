@@ -346,3 +346,10 @@ func TestStoopErrorStillWritesCastSummary(t *testing.T) {
 		t.Errorf("no cast summary after a Stoop error")
 	}
 }
+
+func TestToolResultContent_Rejected(t *testing.T) {
+	got, isErr := toolResultContent(gauntlet.StoopOutcome{Decision: gauntlet.Rejected, RejectReason: "list each file"})
+	if got != "[REJECTED] list each file" || !isErr {
+		t.Errorf("toolResultContent(Rejected) = %q, %v", got, isErr)
+	}
+}
