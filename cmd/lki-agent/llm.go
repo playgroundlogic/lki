@@ -43,6 +43,8 @@ type LLMContent struct {
 	ToolInput         map[string]any
 	ToolResultID      string
 	ToolResultContent string
+	// IsError marks a tool_result as a failed tool call.
+	IsError bool
 }
 
 type LLMTool struct {
@@ -200,7 +202,7 @@ func (a *AnthropicLLM) Complete(ctx context.Context, req LLMRequest) (LLMRespons
 			case "tool_use":
 				blocks = append(blocks, anthropic.NewToolUseBlock(c.ToolUseID, c.ToolInput, c.ToolName))
 			case "tool_result":
-				blocks = append(blocks, anthropic.NewToolResultBlock(c.ToolResultID, c.ToolResultContent, false))
+				blocks = append(blocks, anthropic.NewToolResultBlock(c.ToolResultID, c.ToolResultContent, c.IsError))
 			}
 		}
 		switch m.Role {

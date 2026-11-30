@@ -235,17 +235,12 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 			}
 
 			// Convert outcome to tool_result for the LLM
-			var resultContent string
-			if outcome.Decision == gauntlet.Allowed {
-				resultContent = formatResult(outcome.Result)
-			} else {
-				resultContent = fmt.Sprintf("[THWARTED] %s", outcome.ThwartReason)
-			}
-
+			resultContent, isError := toolResultContent(outcome)
 			toolResults = append(toolResults, LLMContent{
 				Type:              "tool_result",
 				ToolResultID:      block.ToolUseID,
 				ToolResultContent: resultContent,
+				IsError:           isError,
 			})
 
 			if outcome.SessionStatus == gauntlet.Recalled {
@@ -275,6 +270,19 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 	}
 
 	return gauntlet.EndSession(s, recallReason)
+}
+
+// toolResultContent renders a stoop outcome as tool_result content, and
+// reports whether it is a failed tool call. An allowed intent that failed
+// to execute is an error: the model must not read it as an empty result.
+func toolResultContent(outcome gauntlet.StoopOutcome) (string, bool) {
+	switch {
+	case outcome.Decision != gauntlet.Allowed:
+		return fmt.Sprintf("[THWARTED] %s", outcome.ThwartReason), false
+	case outcome.ExecutionError != "":
+		return fmt.Sprintf("[EXECUTION FAILED] %s", outcome.ExecutionError), true
+	}
+	return formatResult(outcome.Result), false
 }
 
 // formatResult converts an intent result to a string for the LLM tool_result.

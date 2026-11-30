@@ -280,3 +280,42 @@ func TestToolInputSchemasAreValidObjects(t *testing.T) {
 		}
 	}
 }
+
+func TestToolResultContent(t *testing.T) {
+	cases := []struct {
+		outcome gauntlet.StoopOutcome
+		prefix  string
+		isError bool
+	}{
+		{gauntlet.StoopOutcome{Decision: gauntlet.Allowed, Result: "ok"}, "ok", false},
+		{gauntlet.StoopOutcome{Decision: gauntlet.Allowed, ExecutionError: "exit code 1"}, "[EXECUTION FAILED] exit code 1", true},
+		{gauntlet.StoopOutcome{Decision: gauntlet.Thwarted, ThwartReason: "policy"}, "[THWARTED] policy", false},
+	}
+	for _, c := range cases {
+		got, isErr := toolResultContent(c.outcome)
+		if !strings.HasPrefix(got, c.prefix) || isErr != c.isError {
+			t.Errorf("toolResultContent(%+v) = %q, %v", c.outcome, got, isErr)
+		}
+	}
+}
+
+func TestToolResultIsErrorSerialized(t *testing.T) {
+	api := &fakeMessagesAPI{responses: []string{endTurn}}
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	_, err := firstPartyLLM(t, srv).Complete(context.Background(), LLMRequest{
+		Model: "claude-sonnet-5-5",
+		Messages: []LLMMessage{
+			{Role: "user", Content: []LLMContent{{Type: "text", Text: "go"}}},
+			{Role: "assistant", Content: []LLMContent{{Type: "tool_use", ToolUseID: "tu1", ToolName: "read_file", ToolInput: map[string]any{}}}},
+			{Role: "user", Content: []LLMContent{{Type: "tool_result", ToolResultID: "tu1", ToolResultContent: "[EXECUTION FAILED] x", IsError: true}}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(api.bodies[0]["messages"])
+	if !strings.Contains(string(body), `"is_error":true`) {
+		t.Errorf("tool_result lacks is_error: %s", body)
+	}
+}
