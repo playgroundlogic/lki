@@ -319,3 +319,30 @@ func TestToolResultIsErrorSerialized(t *testing.T) {
 		t.Errorf("tool_result lacks is_error: %s", body)
 	}
 }
+
+// A Stoop that errors (here commit_changes without explicit paths) still
+// ends the session, so the quill gets its cast summary.
+func TestStoopErrorStillWritesCastSummary(t *testing.T) {
+	commitNoPaths := `{"id":"msg_c","type":"message","role":"assistant","model":"m",
+ "content":[{"type":"tool_use","id":"tc","name":"commit_changes","input":{"repository_path":"/home/scott/src/configs-demo","message":"Migrate configs to YAML"}}],
+ "stop_reason":"tool_use","stop_sequence":null,
+ "usage":{"input_tokens":50,"output_tokens":10,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}`
+	api := &fakeMessagesAPI{responses: []string{commitNoPaths}}
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	plan := compilePlan(t, "example1_json_to_yaml.yaml")
+	dir := t.TempDir()
+	sum, err := RunCast(context.Background(), plan, firstPartyLLM(t, srv), RunConfig{
+		CastID: "stooperr", SpecsDir: filepath.Join(repoRoot(t), "specs", "cli"), QuillDir: dir,
+	})
+	if err == nil {
+		t.Skip("commit_changes without paths no longer errors; nothing to test here")
+	}
+	if sum.RecallReason != gauntlet.RecallAgentError || sum.Usage.InputTokens != 50 {
+		t.Errorf("summary %+v, want agent_error with the turn's usage", sum)
+	}
+	entries, _ := quill.ReadAll(filepath.Join(dir, "stooperr.jsonl"))
+	if len(entries) == 0 || entries[len(entries)-1].CastSummary == nil {
+		t.Errorf("no cast summary after a Stoop error")
+	}
+}
