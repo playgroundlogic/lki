@@ -111,12 +111,14 @@ func TestPerlConstraintAllowsBoundedLookarounds(t *testing.T) {
 		"when pattern_type is perl, no nested quantifiers and no recursive subpatterns",
 		map[string]any{"pattern_type": "perl"}, "",
 	)
-	for _, pattern := range []string{"(?<=prefix)word(?=suffix)", "(?=(?=word)word)word", `\Q(?=literal)\E`, "[[:alpha:](?=]+"} {
+	for _, pattern := range []string{"(?<=prefix)word(?=suffix)", "(?=(?=word)word)word", "(?>one|two)word", `\Q(?=literal)\E`, "[[:alpha:](?=]+"} {
 		if err := check(pattern); err != nil {
 			t.Errorf("bounded pattern %q: %v", pattern, err)
 		}
 	}
-	if err := check("(?=(a+)+)"); err == nil {
-		t.Error("accepted a nested quantifier inside a lookaround")
+	for _, pattern := range []string{"(?=(a+)+)", "(?>(a+)+)", "(?R)", "(?1)"} {
+		if err := check(pattern); err == nil {
+			t.Errorf("accepted unbounded pattern %q", pattern)
+		}
 	}
 }

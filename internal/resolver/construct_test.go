@@ -49,6 +49,61 @@ func TestShippedHeaderAndAuthorArguments(t *testing.T) {
 	}
 }
 
+func TestShippedCommandsKeepParameterBoundaries(t *testing.T) {
+	const firstPath = "/tmp/first file"
+	const secondPath = "/tmp/second file"
+	const phrase = "first & second"
+	tests := []struct {
+		intent string
+		params map[string]any
+		values []string
+		shell  bool
+	}{
+		{"read_file", map[string]any{"path": firstPath}, []string{firstPath}, false},
+		{"remove_files", map[string]any{"paths": []string{firstPath, secondPath}}, []string{firstPath, secondPath}, false},
+		{"list_directory", map[string]any{"path": firstPath}, []string{firstPath}, false},
+		{"grep_files", map[string]any{"paths": []any{firstPath, secondPath}, "pattern": phrase}, []string{firstPath, secondPath, phrase}, false},
+		{"fetch_url", map[string]any{"url": "https://example.com/?first=one&second=two", "output": firstPath},
+			[]string{"https://example.com/?first=one&second=two", firstPath}, false},
+		{"write_file", map[string]any{"path": firstPath, "content": phrase, "permissions": "0600"},
+			[]string{firstPath, phrase, "0600"}, true},
+		{"commit_changes", map[string]any{"repository_path": "/tmp/repository with spaces", "paths": []string{firstPath, secondPath}, "message": phrase},
+			[]string{firstPath, secondPath, phrase}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.intent, func(t *testing.T) {
+			s, err := spec.LoadFile(filepath.Join("../../specs/cli", tt.intent, "v2.0.0.yaml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			applyDefaults(s, tt.params)
+			cmd, err := BuildCommand(s, &s.Spec.Implementation[0], tt.params, "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cmd.IsShell != tt.shell {
+				t.Fatalf("shell mode = %v, want %v", cmd.IsShell, tt.shell)
+			}
+			args := cmd.Args[1:]
+			if cmd.IsShell {
+				args = cmd.Args[4:]
+			}
+			for _, value := range tt.values {
+				if cmd.IsShell && strings.Contains(cmd.Args[2], value) {
+					t.Errorf("parameter %q appears in shell source", value)
+				}
+				found := false
+				for _, arg := range args {
+					found = found || arg == value
+				}
+				if !found {
+					t.Errorf("parameter %q is missing as a whole argument in %q", value, args)
+				}
+			}
+		})
+	}
+}
+
 func TestMappingErrorsNameUnresolvedReferenceOrExpansion(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
