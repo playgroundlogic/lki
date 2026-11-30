@@ -203,3 +203,34 @@ func TestLLMErrorStillWritesCastSummary(t *testing.T) {
 		t.Errorf("last entry %+v, want a cast summary with agent_error", last.CastSummary)
 	}
 }
+
+func TestBedrockInferenceProfileID(t *testing.T) {
+	for _, c := range []struct{ model, scope, want string }{
+		{"claude-sonnet-5-5", "us", "us.anthropic.claude-sonnet-5-5"},
+		{"claude-sonnet-5-5", "global", "global.anthropic.claude-sonnet-5-5"},
+		{"us.anthropic.claude-sonnet-5-5", "eu", "us.anthropic.claude-sonnet-5-5"},
+		{"anthropic.claude-sonnet-5-5", "us", "anthropic.claude-sonnet-5-5"},
+	} {
+		if got := BedrockInferenceProfileID(c.model, c.scope); got != c.want {
+			t.Errorf("BedrockInferenceProfileID(%q, %q) = %q, want %q", c.model, c.scope, got, c.want)
+		}
+	}
+}
+
+func TestBedrockScope(t *testing.T) {
+	for _, c := range []struct {
+		explicit, region, want string
+		err                    bool
+	}{
+		{"", "us-west-2", "us", false},
+		{"", "eu-central-1", "eu", false},
+		{"global", "ap-south-1", "global", false},
+		{"", "ap-south-1", "", true},
+		{"mars", "us-west-2", "", true},
+	} {
+		got, err := bedrockScope(c.explicit, c.region)
+		if (err != nil) != c.err || got != c.want {
+			t.Errorf("bedrockScope(%q, %q) = %q, %v", c.explicit, c.region, got, err)
+		}
+	}
+}

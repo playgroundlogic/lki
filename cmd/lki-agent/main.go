@@ -33,6 +33,8 @@ func main() {
 	provider := flag.String("provider", "anthropic", "Where to reach Claude: anthropic (first-party API) or bedrock (Amazon Bedrock)")
 	awsRegion := flag.String("aws-region", "", "AWS region for --provider bedrock (default: AWS_REGION)")
 	awsProfile := flag.String("aws-profile", "", "AWS profile for --provider bedrock (default: the AWS credential chain)")
+	bedrockEndpoint := flag.String("bedrock-endpoint", "runtime", "Bedrock endpoint: runtime (bedrock-runtime, inference-profile IDs) or mantle (Claude in Amazon Bedrock, anthropic.-prefixed IDs)")
+	inferenceProfile := flag.String("bedrock-inference-profile", "", "Inference profile scope for --bedrock-endpoint runtime: us, eu, apac, jp, au or global (default: from the AWS region)")
 
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: lki-agent [flags]\n\n")
@@ -65,7 +67,16 @@ func main() {
 	case "anthropic":
 		llm = NewAnthropicLLM()
 	case "bedrock":
-		b, err := NewBedrockLLM(context.Background(), *awsRegion, *awsProfile)
+		var b *AnthropicLLM
+		var err error
+		switch *bedrockEndpoint {
+		case "runtime":
+			b, err = NewBedrockRuntimeLLM(context.Background(), *awsRegion, *awsProfile, *inferenceProfile)
+		case "mantle":
+			b, err = NewBedrockMantleLLM(context.Background(), *awsRegion, *awsProfile)
+		default:
+			err = fmt.Errorf("unknown --bedrock-endpoint %q (want runtime or mantle)", *bedrockEndpoint)
+		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "lki-agent: %v\n", err)
 			os.Exit(1)

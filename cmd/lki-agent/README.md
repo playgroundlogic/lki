@@ -30,6 +30,13 @@ Flags:
   --provider <name>  anthropic (first-party Claude API, default) or bedrock (Amazon Bedrock)
   --aws-region <r>   AWS region for --provider bedrock (default: AWS_REGION)
   --aws-profile <p>  AWS profile for --provider bedrock (default: the AWS credential chain)
+  --bedrock-endpoint runtime|mantle
+                     runtime (default): bedrock-runtime, models called through an inference
+                     profile (claude-sonnet-5-5 → us.anthropic.claude-sonnet-5-5);
+                     mantle: Claude in Amazon Bedrock (anthropic.claude-sonnet-5-5), which
+                     must be enabled for the AWS account
+  --bedrock-inference-profile us|eu|apac|jp|au|global
+                     Inference profile scope for the runtime endpoint (default: from the region)
   --input-usd-per-mtok, --output-usd-per-mtok <n>
                      Price override for currency budgets (default: built-in first-party list
                      price for the bird; required with --provider bedrock)
@@ -40,8 +47,7 @@ Flags:
 Environment:
   ANTHROPIC_API_KEY  Credential for --provider anthropic
   AWS_REGION, AWS_PROFILE (or other AWS credentials)
-                     Credentials for --provider bedrock; the bird maps to its
-                     Bedrock ID (claude-sonnet-5-5 → anthropic.claude-sonnet-5-5)
+                     Credentials for --provider bedrock
 ```
 
 ## Quick demo
