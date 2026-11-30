@@ -256,7 +256,7 @@ func initGitRepo(dir string) error {
 		"GIT_COMMITTER_EMAIL=test@lki.test",
 	)
 	for _, args := range [][]string{
-		{"git", "-C", dir, "init"},
+		{"git", "-C", dir, "init", "-b", "main"},
 		{"git", "-C", dir, "config", "user.email", "test@lki.test"},
 		{"git", "-C", dir, "config", "user.name", "LKI Test"},
 		{"git", "-C", dir, "commit", "--allow-empty", "-m", "Initial commit"},

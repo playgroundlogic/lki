@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -49,33 +50,37 @@ func TestDemoScenario_FakeAgent(t *testing.T) {
 	root := repoRoot(t)
 	plan := compilePlan(t, "example1_json_to_yaml.yaml")
 	dir := t.TempDir()
+	if out, err := exec.Command("git", "-C", dir, "init", "-b", "main").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	plan.CedarPolicies.TenantTemplate = strings.ReplaceAll(plan.CedarPolicies.TenantTemplate, "/home/scott/src/configs-demo", dir)
 
 	// Script a tool-use sequence matching the demo
 	fakeLLM := NewFakeLLM([]LLMResponse{
 		// Turn 1: read the JSON file
 		{StopReason: "tool_use", Blocks: []LLMContent{
 			toolUse("tu1", "read_file", map[string]any{
-				"path":     "/home/scott/src/configs-demo/configs/db.json",
+				"path":     filepath.Join(dir, "configs", "db.json"),
 				"encoding": "utf_8", "max_size": "10MB",
 			}),
 		}},
 		// Turn 2: write the YAML file
 		{StopReason: "tool_use", Blocks: []LLMContent{
 			toolUse("tu2", "write_file", map[string]any{
-				"path":    "/home/scott/src/configs-demo/configs/db.yaml",
+				"path":    filepath.Join(dir, "configs", "db.yaml"),
 				"content": "db:\n  host: localhost\n",
 			}),
 		}},
 		// Turn 3: remove the JSON file
 		{StopReason: "tool_use", Blocks: []LLMContent{
 			toolUse("tu3", "remove_files", map[string]any{
-				"paths": []string{"/home/scott/src/configs-demo/configs/db.json"},
+				"paths": []string{filepath.Join(dir, "configs", "db.json")},
 			}),
 		}},
 		// Turn 4: commit the changes
 		{StopReason: "tool_use", Blocks: []LLMContent{
 			toolUse("tu4", "commit_changes", map[string]any{
-				"repository_path": "/home/scott/src/configs-demo",
+				"repository_path": dir,
 				"message":         "Migrate configs to YAML",
 			}),
 		}},

@@ -1,11 +1,14 @@
 package resolver
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -26,17 +29,34 @@ import (
 // Returns the final command string (may contain shell metacharacters;
 // the caller checks needsShell to decide how to execute it).
 func InterpolateTemplate(s *spec.Spec, impl *spec.Implementation, params map[string]any) (string, error) {
+	params = commandParameters(s, params)
 	// Step 1: resolve parameter_mapping into derived params
 	derived := make(map[string]any, len(params))
 	for k, v := range params {
 		derived[k] = v
 	}
 	for key, node := range impl.ParameterMapping {
+		headers, expanded, err := mappedHeaders(node, params)
+		if err != nil {
+			return "", fmt.Errorf("parameter_mapping.%s: %w", key, err)
+		}
+		if expanded {
+			var flags []string
+			for _, header := range headers {
+				flags = append(flags, "--header", shellQuote(header))
+			}
+			derived[key] = strings.Join(flags, " ")
+			continue
+		}
 		val, err := evaluateMappingNode(node, params)
 		if err != nil {
 			return "", fmt.Errorf("parameter_mapping.%s: %w", key, err)
 		}
-		derived[key] = normalizeCommand(val)
+		rendered, err := interpolateString(normalizeCommand(val), params)
+		if err != nil {
+			return "", fmt.Errorf("parameter_mapping.%s: %w", key, err)
+		}
+		derived[key] = rendered
 	}
 
 	// Step 2: select the template string (cases or plain string)
@@ -55,6 +75,80 @@ func InterpolateTemplate(s *spec.Spec, impl *spec.Implementation, params map[str
 	}
 
 	return result, nil
+}
+
+func commandParameters(s *spec.Spec, params map[string]any) map[string]any {
+	if s == nil || s.Spec.Intent != "commit_changes" {
+		return params
+	}
+	resolved := make(map[string]any, len(params)+1)
+	for key, value := range params {
+		resolved[key] = value
+	}
+	delete(resolved, "author_combined")
+	name, hasName := params["author_name"].(string)
+	email, hasEmail := params["author_email"].(string)
+	if hasName && hasEmail {
+		resolved["author_combined"] = name + " <" + email + ">"
+	}
+	return resolved
+}
+
+// mappedHeaders returns complete header arguments in deterministic order.
+func mappedHeaders(node yaml.Node, params map[string]any) ([]string, bool, error) {
+	if node.Kind != yaml.MappingNode {
+		return nil, false, nil
+	}
+	var expansion struct {
+		Name string `yaml:"resolver_expansion"`
+	}
+	if err := node.Decode(&expansion); err != nil {
+		return nil, false, err
+	}
+	if expansion.Name == "" {
+		return nil, false, nil
+	}
+	if expansion.Name != "map_to_header_flags" {
+		return nil, true, fmt.Errorf("unknown resolver expansion %q", expansion.Name)
+	}
+	headers := make(map[string]string)
+	switch values := params["headers"].(type) {
+	case nil:
+	case map[string]string:
+		headers = values
+	case map[string]any:
+		for name, value := range values {
+			text, ok := value.(string)
+			if !ok {
+				return nil, true, fmt.Errorf("header %q must have a string value", name)
+			}
+			headers[name] = text
+		}
+	default:
+		return nil, true, fmt.Errorf("headers must be a map")
+	}
+	names := make([]string, 0, len(headers))
+	for name := range headers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	// The shipped example places Authorization before the other headers.
+	for i, name := range names {
+		if strings.EqualFold(name, "Authorization") {
+			copy(names[1:i+1], names[:i])
+			names[0] = name
+			break
+		}
+	}
+	arguments := make([]string, 0, len(names))
+	for _, name := range names {
+		value := headers[name]
+		if name == "" || strings.ContainsAny(name, ":\r\n\x00") || strings.ContainsAny(value, "\r\n\x00") {
+			return nil, true, fmt.Errorf("invalid HTTP header name or value")
+		}
+		arguments = append(arguments, name+": "+value)
+	}
+	return arguments, true, nil
 }
 
 // selectTemplate evaluates a yaml.Node that is either a plain string template
@@ -345,38 +439,8 @@ func splitAttr(s string) (param, attr string) {
 func accessAttr(val any, attr string) string {
 	s := toString(val)
 	switch attr {
-	case "host":
-		// URL → hostname (strip scheme and path)
-		if i := strings.Index(s, "://"); i >= 0 {
-			s = s[i+3:]
-		}
-		if i := strings.Index(s, "/"); i >= 0 {
-			s = s[:i]
-		}
-		// Strip port
-		if i := strings.LastIndex(s, ":"); i >= 0 {
-			s = s[:i]
-		}
-		return s
-	case "port":
-		if i := strings.Index(s, "://"); i >= 0 {
-			s = s[i+3:]
-		}
-		if i := strings.Index(s, "/"); i >= 0 {
-			s = s[:i]
-		}
-		if i := strings.LastIndex(s, ":"); i >= 0 {
-			return s[i+1:]
-		}
-		if strings.HasPrefix(toString(val), "https://") {
-			return "443"
-		}
-		return "80"
-	case "scheme":
-		if i := strings.Index(s, "://"); i >= 0 {
-			return s[:i]
-		}
-		return "https"
+	case "host", "port", "scheme":
+		return spec.URLAttribute(s, attr)
 	case "parent":
 		return filepath.Dir(s)
 	case "basename":
@@ -392,21 +456,11 @@ func accessAttr(val any, attr string) string {
 
 // parseDurationSeconds converts "30s", "5m", "1h" to integer seconds string.
 func parseDurationSeconds(s string) string {
-	s = strings.TrimSpace(s)
-	if strings.HasSuffix(s, "s") {
-		return strings.TrimSuffix(s, "s")
+	duration, err := time.ParseDuration(s)
+	if err != nil {
+		return ""
 	}
-	if strings.HasSuffix(s, "m") {
-		var n int
-		fmt.Sscanf(s, "%d", &n)
-		return fmt.Sprintf("%d", n*60)
-	}
-	if strings.HasSuffix(s, "h") {
-		var n int
-		fmt.Sscanf(s, "%d", &n)
-		return fmt.Sprintf("%d", n*3600)
-	}
-	return s
+	return strconv.FormatFloat(duration.Seconds(), 'f', -1, 64)
 }
 
 // joinList converts a list-valued parameter to a string by joining elements.
@@ -439,13 +493,15 @@ func applySingleModifier(s, mod string) string {
 	case "shell_quoted":
 		return shellQuote(s)
 	case "shell_quoted_double":
-		return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"`
+		escape := strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "$", "\\$", "\x60", "\\\x60")
+		return "\"" + escape.Replace(s) + "\""
 	case "null_to_empty":
 		return s // null already handled at resolution time
 	case "url_encoded":
 		return urlEncode(s)
 	case "json_escaped":
-		return strings.ReplaceAll(s, `"`, `\"`)
+		encoded, _ := json.Marshal(s)
+		return string(encoded[1 : len(encoded)-1])
 	}
 	return s
 }
@@ -455,13 +511,14 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// urlEncode percent-encodes a string (basic ASCII version).
+// urlEncode percent-encodes UTF-8 bytes outside RFC 3986's unreserved set.
 func urlEncode(s string) string {
 	const safe = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~"
 	var b strings.Builder
-	for _, c := range s {
-		if strings.ContainsRune(safe, c) {
-			b.WriteRune(c)
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if strings.IndexByte(safe, c) >= 0 {
+			b.WriteByte(c)
 		} else {
 			b.WriteString(fmt.Sprintf("%%%02X", c))
 		}

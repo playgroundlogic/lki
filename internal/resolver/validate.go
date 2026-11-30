@@ -2,6 +2,7 @@ package resolver
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/playgroundlogic/lki/internal/spec"
@@ -19,6 +20,11 @@ import (
 // Returns a ValidationResult. Invalid ValidationResult means the stoop
 // should fail with intent_outcome: Error, execution.error.type: "constraint_violation".
 func ValidateParameters(s *spec.Spec, params map[string]any) ValidationResult {
+	dir, _ := os.Getwd()
+	return validateParameters(s, params, dir)
+}
+
+func validateParameters(s *spec.Spec, params map[string]any, workspace string) ValidationResult {
 	result := ValidationResult{Valid: true}
 
 	for _, p := range s.Spec.Signature.Inputs {
@@ -54,8 +60,11 @@ func ValidateParameters(s *spec.Spec, params map[string]any) ValidationResult {
 		}
 	}
 
+	if err := spec.NormalizeNetworkValues(s, params); err != nil {
+		result.Errors = append(result.Errors, ValidationError{Message: err.Error()})
+	}
 	// Resolver constraints (Chapter 11.2.2)
-	result.Errors = append(result.Errors, checkResolverConstraints(s, params)...)
+	result.Errors = append(result.Errors, checkResolverConstraints(s, params, workspace)...)
 	if len(result.Errors) > 0 {
 		result.Valid = false
 	}
@@ -116,61 +125,4 @@ func checkTypeCompatibility(name, lkiType string, val any) error {
 	// For complex types (URL@1.x, FilePath@1.x, Duration@1.x, map<K,V>):
 	// accept as-is; deep validation is future work.
 	return nil
-}
-
-// checkResolverConstraints evaluates resolver_constraints per Chapter 11.2.2.
-// The v0.2 resolver constraints are mostly security-focused (no shell metacharacters
-// in paths, message validation, etc.). We implement the ones we can check
-// without a full expression evaluator.
-func checkResolverConstraints(s *spec.Spec, params map[string]any) []ValidationError {
-	var errors []ValidationError
-
-	for _, entries := range s.Spec.ResolverConstraints {
-		for _, rc := range entries {
-			param := rc.Parameter
-			rule := rc.Rule
-
-			val, ok := params[param]
-			if !ok {
-				continue // parameter absent; constraint skipped
-			}
-
-			// "no shell metacharacters" check
-			if strings.Contains(strings.ToLower(rule), "shell metacharacter") ||
-				strings.Contains(strings.ToLower(rule), "metacharacter") {
-				if str, ok := val.(string); ok {
-					if hasShellMetacharacters(str) {
-						errors = append(errors, ValidationError{
-							Parameter: param,
-							Message:   fmt.Sprintf("shell metacharacters not allowed in %s: %s", param, rc.Reason),
-						})
-					}
-				}
-			}
-
-			// "non-empty; max N characters" constraint
-			if strings.Contains(strings.ToLower(rule), "non-empty") {
-				if str, ok := val.(string); ok && str == "" {
-					errors = append(errors, ValidationError{
-						Parameter: param,
-						Message:   fmt.Sprintf("%s must not be empty", param),
-					})
-				}
-			}
-		}
-	}
-
-	return errors
-}
-
-// hasShellMetacharacters returns true if s contains shell metacharacters
-// that could enable injection.
-func hasShellMetacharacters(s string) bool {
-	const metacharacters = ";|&<>$`(){}\\!#"
-	for _, c := range metacharacters {
-		if strings.ContainsRune(s, c) {
-			return true
-		}
-	}
-	return false
 }

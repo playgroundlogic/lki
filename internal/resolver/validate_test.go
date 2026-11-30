@@ -1,6 +1,8 @@
 package resolver_test
 
 import (
+	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -25,10 +27,19 @@ func loadSpec(t *testing.T, intent string) *spec.Spec {
 	return s
 }
 
+func validationFile(t *testing.T) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "test.txt")
+	if err := os.WriteFile(file, []byte("hello"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
 func TestValidate_ReadFile_Valid(t *testing.T) {
 	s := loadSpec(t, "read_file")
 	params := map[string]any{
-		"path":     "/tmp/test.txt",
+		"path":     validationFile(t),
 		"encoding": "utf_8",
 		"max_size": "10MB",
 	}
@@ -62,7 +73,7 @@ func TestValidate_ReadFile_MissingRequired(t *testing.T) {
 func TestValidate_DefaultsApplied(t *testing.T) {
 	s := loadSpec(t, "read_file")
 	params := map[string]any{
-		"path": "/tmp/test.txt",
+		"path": validationFile(t),
 		// encoding and max_size have defaults
 	}
 	result := resolver.ValidateParameters(s, params)
@@ -89,8 +100,12 @@ func TestValidate_FetchURL_Valid(t *testing.T) {
 
 func TestValidate_CommitChanges_Valid(t *testing.T) {
 	s := loadSpec(t, "commit_changes")
+	repo := t.TempDir()
+	if out, err := exec.Command("git", "-C", repo, "init", "-b", "main").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
 	params := map[string]any{
-		"repository_path": "/tmp/repo",
+		"repository_path": repo,
 		"message":         "Test commit",
 	}
 	result := resolver.ValidateParameters(s, params)
@@ -124,10 +139,23 @@ func TestValidate_ResolverConstraint_ShellMetacharacters(t *testing.T) {
 	}
 }
 
+func TestValidate_ResolverConstraint_ChecksEveryPath(t *testing.T) {
+	s := loadSpec(t, "remove_files")
+	for _, paths := range []any{
+		[]string{"valid path", "bad*path"},
+		[]any{"valid path", "bad\npath"},
+	} {
+		result := resolver.ValidateParameters(s, map[string]any{"paths": paths})
+		if result.Valid {
+			t.Errorf("accepted invalid path list %q", paths)
+		}
+	}
+}
+
 func TestValidate_EnumValidation(t *testing.T) {
 	s := loadSpec(t, "read_file")
 	params := map[string]any{
-		"path":     "/tmp/test.txt",
+		"path":     validationFile(t),
 		"encoding": "invalid_encoding", // not in enum
 	}
 	result := resolver.ValidateParameters(s, params)

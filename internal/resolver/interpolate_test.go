@@ -7,6 +7,26 @@ import (
 	"github.com/playgroundlogic/lki/internal/resolver"
 )
 
+func TestInterpolationModifiers(t *testing.T) {
+	tests := []struct {
+		modifier string
+		input    string
+		want     string
+	}{
+		{"shell_quoted_double", "\"\\$\x60\n", "\"\\\"\\\\\\$\\\x60\n\""},
+		{"json_escaped", "\"\\\n\t\x01", "\\\"\\\\\\n\\t\\u0001"},
+		{"url_encoded", "café /+~", "caf%C3%A9%20%2F%2B~"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.modifier, func(t *testing.T) {
+			got := resolver.ApplyModifierExported(tt.input, tt.modifier)
+			if got != tt.want {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestInterpolateString_Plain(t *testing.T) {
 	params := map[string]any{"path": "/tmp/test.txt"}
 	result, err := resolver.InterpolateStringExported("cat -- {path}", params)
