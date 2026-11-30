@@ -234,3 +234,49 @@ func TestBedrockScope(t *testing.T) {
 		}
 	}
 }
+
+// The tools in a real serialized request must be valid JSON Schema
+// objects: type object, a properties map of schema objects, and required
+// naming declared properties.
+func TestToolInputSchemasAreValidObjects(t *testing.T) {
+	api := &fakeMessagesAPI{responses: []string{endTurn}}
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	runFake(t, firstPartyLLM(t, srv), RunConfig{})
+	tools, _ := api.bodies[0]["tools"].([]any)
+	if len(tools) == 0 {
+		t.Fatal("no tools sent")
+	}
+	primitive := map[string]bool{"string": true, "integer": true, "number": true, "boolean": true, "array": true, "object": true, "null": true}
+	for _, raw := range tools {
+		tool := raw.(map[string]any)
+		name := tool["name"]
+		schema, ok := tool["input_schema"].(map[string]any)
+		if !ok || schema["type"] != "object" {
+			t.Errorf("%v: input_schema type = %v", name, schema["type"])
+			continue
+		}
+		props, ok := schema["properties"].(map[string]any)
+		if !ok {
+			t.Errorf("%v: properties is not an object: %v", name, schema["properties"])
+			continue
+		}
+		for pname, pv := range props {
+			ps, ok := pv.(map[string]any)
+			if !ok {
+				t.Errorf("%v.%s: property schema is not an object: %v", name, pname, pv)
+				continue
+			}
+			if ty, ok := ps["type"].(string); ok && !primitive[ty] {
+				t.Errorf("%v.%s: type %q is not a JSON Schema type", name, pname, ty)
+			}
+		}
+		if req, ok := schema["required"].([]any); ok {
+			for _, r := range req {
+				if _, ok := props[r.(string)]; !ok {
+					t.Errorf("%v: required %q is not a declared property", name, r)
+				}
+			}
+		}
+	}
+}

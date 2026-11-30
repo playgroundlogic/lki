@@ -215,7 +215,7 @@ func (a *AnthropicLLM) Complete(ctx context.Context, req LLMRequest) (LLMRespons
 	for _, t := range req.Tools {
 		tp := anthropic.ToolParam{
 			Name:        t.Name,
-			InputSchema: anthropic.ToolInputSchemaParam{Properties: t.InputSchema},
+			InputSchema: toolInputSchema(t.InputSchema),
 		}
 		if t.Description != "" {
 			tp.Description = anthropic.String(t.Description)
@@ -301,4 +301,36 @@ func (f *FakeLLM) Complete(_ context.Context, req LLMRequest) (LLMResponse, erro
 	resp := f.script[f.pos]
 	f.pos++
 	return resp, nil
+}
+
+// toolInputSchema converts a manifest JSON Schema object ({"type":
+// "object", "properties": ..., "required": ...}) into the SDK's input
+// schema. Properties and required go to their own fields; any other
+// keyword is carried as an extra field. "type" is always "object".
+func toolInputSchema(schema map[string]any) anthropic.ToolInputSchemaParam {
+	p := anthropic.ToolInputSchemaParam{Properties: map[string]any{}}
+	if props, ok := schema["properties"]; ok {
+		p.Properties = props
+	}
+	switch req := schema["required"].(type) {
+	case []string:
+		p.Required = req
+	case []any:
+		for _, r := range req {
+			if s, ok := r.(string); ok {
+				p.Required = append(p.Required, s)
+			}
+		}
+	}
+	for k, v := range schema {
+		switch k {
+		case "type", "properties", "required", "$schema":
+			continue
+		}
+		if p.ExtraFields == nil {
+			p.ExtraFields = map[string]any{}
+		}
+		p.ExtraFields[k] = v
+	}
+	return p
 }
