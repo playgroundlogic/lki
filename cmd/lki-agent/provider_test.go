@@ -16,6 +16,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/option"
 
 	"github.com/playgroundlogic/lki/gauntlet"
+	"github.com/playgroundlogic/lki/internal/quill"
 )
 
 // Tests for #109: Bedrock provider, verbatim replay, refusal handling.
@@ -175,5 +176,30 @@ func TestFirstRequestOpensWithUserTurn(t *testing.T) {
 	}
 	if role := msgs[0].(map[string]any)["role"]; role != "user" {
 		t.Errorf("first message role = %v, want user", role)
+	}
+}
+
+func TestLLMErrorStillWritesCastSummary(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		io.WriteString(w, `{"type":"error","error":{"type":"not_found_error","message":"The model does not exist"}}`)
+	}))
+	defer srv.Close()
+	plan := compilePlan(t, "example1_json_to_yaml.yaml")
+	dir := t.TempDir()
+	_, err := RunCast(context.Background(), plan, firstPartyLLM(t, srv), RunConfig{
+		CastID: "llmerr", SpecsDir: filepath.Join(repoRoot(t), "specs", "cli"), QuillDir: dir,
+	})
+	if err == nil {
+		t.Fatal("expected the API error to be returned")
+	}
+	entries, err := quill.ReadAll(filepath.Join(dir, "llmerr.jsonl"))
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("quill empty after an LLM error: %v", err)
+	}
+	last := entries[len(entries)-1]
+	if last.CastSummary == nil || last.CastSummary.RecallReason != string(gauntlet.RecallAgentError) {
+		t.Errorf("last entry %+v, want a cast summary with agent_error", last.CastSummary)
 	}
 }

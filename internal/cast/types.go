@@ -23,7 +23,10 @@ const (
 	// RecallModelRefusal: the model declined to continue (stop_reason
 	// "refusal"); the agent ends the cast.
 	RecallModelRefusal RecallReason = "model_refusal"
-	RecallExplicit     RecallReason = "explicit"
+	// RecallAgentError: the agent failed, for example on a model API error.
+	// The cast summary is still written.
+	RecallAgentError RecallReason = "agent_error"
+	RecallExplicit   RecallReason = "explicit"
 )
 
 // Config configures a cast run.
