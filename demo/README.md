@@ -21,7 +21,7 @@ under Cedar policy enforcement with a complete audit trail.
 
 - Go 1.23+
 - git
-- Claude API key (set `ANTHROPIC_API_KEY`)
+- Claude access: an API key (`ANTHROPIC_API_KEY`), or Amazon Bedrock credentials with `lki-agent --provider bedrock` and Bedrock prices for the budget (`--input-usd-per-mtok` / `--output-usd-per-mtok`)
 - macOS or Linux
 
 ## Setup

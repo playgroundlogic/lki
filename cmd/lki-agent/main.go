@@ -30,11 +30,15 @@ func main() {
 	verbose := flag.Bool("verbose", true, "Print stoop summary lines to stdout")
 	inPrice := flag.Float64("input-usd-per-mtok", 0, "Input price override in USD per million tokens (with --output-usd-per-mtok)")
 	outPrice := flag.Float64("output-usd-per-mtok", 0, "Output price override in USD per million tokens (with --input-usd-per-mtok)")
+	provider := flag.String("provider", "anthropic", "Where to reach Claude: anthropic (first-party API) or bedrock (Amazon Bedrock)")
+	awsRegion := flag.String("aws-region", "", "AWS region for --provider bedrock (default: AWS_REGION)")
+	awsProfile := flag.String("aws-profile", "", "AWS profile for --provider bedrock (default: the AWS credential chain)")
 
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: lki-agent [flags]\n\n")
 		fmt.Fprintf(os.Stderr, "Run an LKI cast with a real LLM agent.\n")
-		fmt.Fprintf(os.Stderr, "Requires ANTHROPIC_API_KEY environment variable.\n\n")
+		fmt.Fprintf(os.Stderr, "--provider anthropic needs an Anthropic credential (ANTHROPIC_API_KEY);\n")
+		fmt.Fprintf(os.Stderr, "--provider bedrock uses AWS credentials and needs explicit prices for currency budgets.\n\n")
 		fmt.Fprintf(os.Stderr, "Flags:\n")
 		flag.PrintDefaults()
 	}
@@ -56,7 +60,21 @@ func main() {
 		fmt.Fprintf(os.Stderr, "lki-agent: warning: --model %s overrides the plan's bird %q; the quill records both\n", *model, plan.Bird)
 	}
 
-	llm := NewAnthropicLLM()
+	var llm LLM
+	switch *provider {
+	case "anthropic":
+		llm = NewAnthropicLLM()
+	case "bedrock":
+		b, err := NewBedrockLLM(context.Background(), *awsRegion, *awsProfile)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "lki-agent: %v\n", err)
+			os.Exit(1)
+		}
+		llm = b
+	default:
+		fmt.Fprintf(os.Stderr, "lki-agent: unknown --provider %q (want anthropic or bedrock)\n", *provider)
+		os.Exit(2)
+	}
 
 	summary, err := RunCast(context.Background(), plan, llm, RunConfig{
 		Model:    *model,
@@ -64,6 +82,8 @@ func main() {
 		QuillDir: *quillDir,
 		Verbose:  *verbose,
 		Price:    Price{InputPerMTok: *inPrice, OutputPerMTok: *outPrice},
+		// Bedrock prices differ from the first-party list in pricing.go.
+		RequireExplicitPrice: *provider == "bedrock",
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "lki-agent: %v\n", err)
@@ -77,6 +97,9 @@ func main() {
 	fmt.Fprintf(os.Stderr, "  quill:    %s\n", summary.QuillPath)
 }
 
+// castKickoff is the user turn that opens every cast.
+const castKickoff = "Carry out the task in the system prompt using the tools provided. Stop when it is done."
+
 // RunConfig configures a RunCast call.
 type RunConfig struct {
 	CastID   string // injectable for tests; empty → random
@@ -86,6 +109,9 @@ type RunConfig struct {
 	Verbose  bool
 	// Price overrides the list price used to cost each model turn.
 	Price Price
+	// RequireExplicitPrice disables the built-in first-party list prices,
+	// for providers whose prices differ (Amazon Bedrock).
+	RequireExplicitPrice bool
 }
 
 // RunCast is the testable core: starts a gauntlet session, runs the LLM loop,
@@ -102,6 +128,9 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 	// spending anything if the model can't be priced.
 	var price Price
 	if plan.Runtime.CostLimitResource == "cents" && plan.Runtime.CostLimitUnits > 0 {
+		if cfg.RequireExplicitPrice && (cfg.Price.InputPerMTok <= 0 || cfg.Price.OutputPerMTok <= 0) {
+			return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: the budget is a currency amount and this provider's prices differ from the first-party list; pass --input-usd-per-mtok and --output-usd-per-mtok")
+		}
 		p, err := priceFor(cfg.Model, cfg.Price)
 		if err != nil {
 			return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: %w", err)
@@ -134,7 +163,9 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 	}
 
 	// Run the LLM conversation loop
-	var messages []LLMMessage
+	// The quarry is the system prompt. The Messages API needs the
+	// conversation to open with a user turn, so the cast opens with one.
+	messages := []LLMMessage{{Role: "user", Content: []LLMContent{{Type: "text", Text: castKickoff}}}}
 	var recallReason gauntlet.RecallReason
 
 	for {
@@ -144,7 +175,7 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 			Messages:  messages,
 			Tools:     llmTools,
 			Model:     cfg.Model,
-			MaxTokens: 4096,
+			MaxTokens: defaultMaxTokens,
 		})
 		if err != nil {
 			return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: LLM: %w", err)
@@ -165,10 +196,15 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 			recallReason = budgetRecall
 			break
 		}
+		if resp.StopReason == "refusal" {
+			fmt.Fprintf(os.Stderr, "lki-agent: the model declined to continue (category %q); ending the cast\n", resp.RefusalCategory)
+			recallReason = gauntlet.RecallModelRefusal
+			break
+		}
 
 		// Collect assistant's content blocks
 		assistantBlocks := resp.Blocks
-		messages = append(messages, LLMMessage{Role: "assistant", Content: assistantBlocks})
+		messages = append(messages, LLMMessage{Role: "assistant", Content: assistantBlocks, Raw: resp.Raw})
 
 		// Check for tool calls in the response
 		var toolResults []LLMContent

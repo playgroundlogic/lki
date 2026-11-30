@@ -5,7 +5,7 @@ quarry: |
   Fetch the latest OpenAPI spec from https://api.example.com/openapi.json
   Generate Go client stubs in ./internal/client/
 
-bird: claude-sonnet-4-6
+bird: claude-sonnet-5-5
 falconer: bob@example.com
 
 scope:

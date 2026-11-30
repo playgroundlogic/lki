@@ -20,7 +20,10 @@ const (
 	RecallStoopLimit      RecallReason = "stoop_limit"
 	RecallTimeout         RecallReason = "timeout"
 	RecallBudgetExhausted RecallReason = "budget_exhausted"
-	RecallExplicit        RecallReason = "explicit"
+	// RecallModelRefusal: the model declined to continue (stop_reason
+	// "refusal"); the agent ends the cast.
+	RecallModelRefusal RecallReason = "model_refusal"
+	RecallExplicit     RecallReason = "explicit"
 )
 
 // Config configures a cast run.

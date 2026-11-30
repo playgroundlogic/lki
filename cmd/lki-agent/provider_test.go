@@ -1,0 +1,179 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/anthropics/anthropic-sdk-go"
+	"github.com/anthropics/anthropic-sdk-go/bedrock"
+	"github.com/anthropics/anthropic-sdk-go/option"
+
+	"github.com/playgroundlogic/lki/gauntlet"
+)
+
+// Tests for #109: Bedrock provider, verbatim replay, refusal handling.
+
+// fakeMessagesAPI serves canned Messages API responses and records request bodies.
+type fakeMessagesAPI struct {
+	mu        sync.Mutex
+	responses []string
+	bodies    []map[string]any
+	paths     []string
+}
+
+func (f *fakeMessagesAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	raw, _ := io.ReadAll(r.Body)
+	var body map[string]any
+	json.Unmarshal(raw, &body)
+	f.bodies = append(f.bodies, body)
+	f.paths = append(f.paths, r.URL.Path)
+	i := len(f.bodies) - 1
+	if i >= len(f.responses) {
+		i = len(f.responses) - 1
+	}
+	w.Header().Set("Content-Type", "application/json")
+	io.WriteString(w, f.responses[i])
+}
+
+const thinkingToolUse = `{"id":"msg_1","type":"message","role":"assistant","model":"m",
+ "content":[{"type":"thinking","thinking":"","signature":"sig-keep-me"},
+            {"type":"tool_use","id":"tu1","name":"read_file","input":{"path":"/home/scott/src/configs-demo/configs/db.json","encoding":"utf_8","max_size":"10MB"}}],
+ "stop_reason":"tool_use","stop_sequence":null,
+ "usage":{"input_tokens":100,"output_tokens":20,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}`
+
+const endTurn = `{"id":"msg_2","type":"message","role":"assistant","model":"m",
+ "content":[{"type":"text","text":"Done."}],"stop_reason":"end_turn","stop_sequence":null,
+ "usage":{"input_tokens":150,"output_tokens":5,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}`
+
+const refusal = `{"id":"msg_3","type":"message","role":"assistant","model":"m","content":[],
+ "stop_reason":"refusal","stop_sequence":null,"stop_details":{"type":"refusal","category":"cyber","explanation":"x"},
+ "usage":{"input_tokens":40,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}`
+
+func firstPartyLLM(t *testing.T, srv *httptest.Server) *AnthropicLLM {
+	c := anthropic.NewClient(option.WithBaseURL(srv.URL), option.WithAPIKey("test-key"), option.WithMaxRetries(0))
+	return &AnthropicLLM{messages: &c.Messages, modelID: func(m string) string { return m }}
+}
+
+func runFake(t *testing.T, llm LLM, cfg RunConfig) gauntlet.SessionSummary {
+	t.Helper()
+	plan := compilePlan(t, "example1_json_to_yaml.yaml")
+	cfg.SpecsDir = filepath.Join(repoRoot(t), "specs", "cli")
+	cfg.QuillDir = t.TempDir()
+	cfg.CastID = "provider"
+	sum, err := RunCast(context.Background(), plan, llm, cfg)
+	if err != nil {
+		t.Fatalf("RunCast: %v", err)
+	}
+	return sum
+}
+
+func TestBedrockModelID(t *testing.T) {
+	for in, want := range map[string]string{
+		"claude-sonnet-5-5":               "anthropic.claude-sonnet-5-5",
+		"anthropic.claude-sonnet-5-5":     "anthropic.claude-sonnet-5-5",
+		"us.anthropic.claude-sonnet-5-5":  "us.anthropic.claude-sonnet-5-5",
+		"arn:aws:bedrock:us-east-1:1:x/y": "arn:aws:bedrock:us-east-1:1:x/y",
+	} {
+		if got := BedrockModelID(in); got != want {
+			t.Errorf("BedrockModelID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestAssistantTurnsReplayedVerbatim(t *testing.T) {
+	api := &fakeMessagesAPI{responses: []string{thinkingToolUse, endTurn}}
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+
+	sum := runFake(t, firstPartyLLM(t, srv), RunConfig{})
+	if sum.TotalStoops != 1 || sum.RecallReason != gauntlet.RecallAgentComplete {
+		t.Fatalf("summary %+v", sum)
+	}
+	if len(api.bodies) != 2 {
+		t.Fatalf("requests = %d, want 2", len(api.bodies))
+	}
+	second := api.bodies[1]
+	if mt, _ := second["max_tokens"].(float64); mt != defaultMaxTokens {
+		t.Errorf("max_tokens = %v, want %d", second["max_tokens"], defaultMaxTokens)
+	}
+	msgs, _ := second["messages"].([]any)
+	if len(msgs) < 2 {
+		t.Fatalf("second request has %d messages", len(msgs))
+	}
+	assistant, _ := json.Marshal(msgs[1])
+	for _, want := range []string{`"type":"thinking"`, `"signature":"sig-keep-me"`, `"type":"tool_use"`} {
+		if !strings.Contains(string(assistant), want) {
+			t.Errorf("replayed assistant turn lacks %s: %s", want, assistant)
+		}
+	}
+}
+
+func TestRefusalEndsCast(t *testing.T) {
+	api := &fakeMessagesAPI{responses: []string{refusal}}
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+
+	sum := runFake(t, firstPartyLLM(t, srv), RunConfig{})
+	if sum.RecallReason != gauntlet.RecallModelRefusal || sum.TotalStoops != 0 {
+		t.Errorf("summary %+v, want model_refusal with no stoops", sum)
+	}
+	if sum.Usage.InputTokens != 40 {
+		t.Errorf("refusal turn usage not reported: %+v", sum.Usage)
+	}
+}
+
+func TestBedrockProviderUsesMantleWithBedrockModelID(t *testing.T) {
+	api := &fakeMessagesAPI{responses: []string{endTurn}}
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+
+	llm, err := newBedrockLLM(context.Background(),
+		bedrock.MantleClientConfig{AWSRegion: "us-east-1", BaseURL: srv.URL, SkipAuth: true}, option.WithMaxRetries(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runFake(t, llm, RunConfig{Price: Price{InputPerMTok: 1, OutputPerMTok: 1}, RequireExplicitPrice: true})
+	if len(api.bodies) != 1 {
+		t.Fatalf("requests = %d", len(api.bodies))
+	}
+	if got := api.bodies[0]["model"]; got != "anthropic.claude-sonnet-5-5" {
+		t.Errorf("model sent to Bedrock = %v, want anthropic.claude-sonnet-5-5", got)
+	}
+	if !strings.HasSuffix(api.paths[0], "/v1/messages") {
+		t.Errorf("request path = %s", api.paths[0])
+	}
+}
+
+func TestBedrockCurrencyBudgetNeedsExplicitPrice(t *testing.T) {
+	fake := NewFakeLLM(nil)
+	plan := compilePlan(t, "example1_json_to_yaml.yaml") // tokens: 50¢
+	_, err := RunCast(context.Background(), plan, fake, RunConfig{
+		SpecsDir: filepath.Join(repoRoot(t), "specs", "cli"), QuillDir: t.TempDir(), RequireExplicitPrice: true,
+	})
+	if err == nil || len(fake.Models) != 0 {
+		t.Fatalf("err=%v model calls=%d; want an error before any call", err, len(fake.Models))
+	}
+}
+
+func TestFirstRequestOpensWithUserTurn(t *testing.T) {
+	api := &fakeMessagesAPI{responses: []string{endTurn}}
+	srv := httptest.NewServer(api)
+	defer srv.Close()
+	runFake(t, firstPartyLLM(t, srv), RunConfig{})
+	msgs, _ := api.bodies[0]["messages"].([]any)
+	if len(msgs) == 0 {
+		t.Fatal("first request has no messages")
+	}
+	if role := msgs[0].(map[string]any)["role"]; role != "user" {
+		t.Errorf("first message role = %v, want user", role)
+	}
+}

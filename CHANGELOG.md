@@ -27,5 +27,6 @@ Targets 0.1.0, the first release. Implements LKI format v0.2.
 - The PDP fails closed: a `forbid` whose condition can't be evaluated, for example because it reads an absent attribute, now denies. Cedar would otherwise skip it and let a `permit` decide.
 
 ### Changed
+- `lki-agent --provider bedrock` reaches Claude through Amazon Bedrock with the SDK's Mantle client; currency budgets on Bedrock need explicit prices. Casts open with a user turn, assistant turns (thinking blocks included) are replayed verbatim, `max_tokens` is 16,000, and a refusal ends the cast with `model_refusal`. The demo flight plan and fixtures declare `claude-sonnet-5-5`.
 - Quill `entry_id` is the SHA-256 of the entry's RFC 8785 canonical JSON with `entry_id` excluded. Previously the hash covered an empty `entry_id` field and HTML-escaped strings. IDs in logs written before this change do not verify. The format's §10.2 still says canonical YAML; the change of wording is #100.
 - `lki-agent` runs the model named by the cast plan's `bird`. `--model` is an override, and it warns when it differs from the bird. Quill entries and the Cedar principal carry `bird:<id>` and `model:<id>` labels.

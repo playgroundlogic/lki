@@ -27,14 +27,21 @@ lki-agent --plan <castplan.yaml>
 Flags:
   --plan <path>      Compiled cast plan (from flightplan-compile) [required]
   --model <name>     Override the cast plan's bird (default: the plan's bird; a warning is printed when they differ)
+  --provider <name>  anthropic (first-party Claude API, default) or bedrock (Amazon Bedrock)
+  --aws-region <r>   AWS region for --provider bedrock (default: AWS_REGION)
+  --aws-profile <p>  AWS profile for --provider bedrock (default: the AWS credential chain)
   --input-usd-per-mtok, --output-usd-per-mtok <n>
-                     Price override for currency budgets (default: built-in list price for the bird)
+                     Price override for currency budgets (default: built-in first-party list
+                     price for the bird; required with --provider bedrock)
   --specs-dir <path> LKI specs directory (default: ./specs/cli)
   --quill-dir <path> Quill log directory (default: .lki/quills)
   --verbose          Print stoop summary lines (default: true)
 
 Environment:
-  ANTHROPIC_API_KEY  Required for real API calls
+  ANTHROPIC_API_KEY  Credential for --provider anthropic
+  AWS_REGION, AWS_PROFILE (or other AWS credentials)
+                     Credentials for --provider bedrock; the bird maps to its
+                     Bedrock ID (claude-sonnet-5-5 → anthropic.claude-sonnet-5-5)
 ```
 
 ## Quick demo
@@ -43,8 +50,12 @@ Environment:
 # 1. Compile a flight plan
 flightplan-compile --output /tmp/demo.cast.yaml cmd/flightplan-compile/testdata/example1_json_to_yaml.yaml
 
-# 2. Run the agent
+# 2. Run the agent (first-party API)
 ANTHROPIC_API_KEY=sk-ant-... lki-agent --plan /tmp/demo.cast.yaml
+
+# …or through Amazon Bedrock, with Bedrock's per-MTok prices for the bird
+lki-agent --plan /tmp/demo.cast.yaml --provider bedrock \
+  --input-usd-per-mtok <in> --output-usd-per-mtok <out>
 ```
 
 ## What happens

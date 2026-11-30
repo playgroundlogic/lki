@@ -6,7 +6,7 @@ quarry: |
   Identify which functions handle the request and document the call chain.
   Note any error-handling gaps.
 
-bird: claude-sonnet-4-6
+bird: claude-sonnet-5-5
 falconer: alice@example.com
 
 scope:

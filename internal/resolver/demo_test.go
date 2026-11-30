@@ -279,7 +279,7 @@ func compileDemoPlan(t *testing.T, workspace, root string) *flightplan.CastPlan 
 		FlightPlanVersion:  "0.1",
 		RequiresLKIVersion: "0.2",
 		Quarry:             "Migrate JSON config files in ./configs/ to YAML.",
-		Bird:               "claude-sonnet-4-6",
+		Bird:               "claude-sonnet-5-5",
 		Falconer:           "test@lki.test",
 		Scope: flightplan.Scope{
 			Workspace: workspace,
