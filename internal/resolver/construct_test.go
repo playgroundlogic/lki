@@ -104,6 +104,46 @@ func TestShippedCommandsKeepParameterBoundaries(t *testing.T) {
 	}
 }
 
+func TestShippedGlobAndSyncMappings(t *testing.T) {
+	tests := []struct {
+		intent    string
+		index     int
+		params    map[string]any
+		fragments []string
+	}{
+		{"grep_files", 0, map[string]any{
+			"paths": []string{"/tmp/project"}, "pattern": "example",
+			"include_glob": "*.go", "exclude_glob": "*_test.go",
+		}, []string{"--glob '*.go'", "--glob !'*_test.go'"}},
+		{"grep_files", 1, map[string]any{
+			"paths": []string{"/tmp/project"}, "pattern": "example",
+			"include_glob": "*.go", "exclude_glob": "*_test.go",
+		}, []string{"--include='*.go'", "--exclude='*_test.go'"}},
+		{"write_file", 0, map[string]any{
+			"path": "/tmp/report.txt", "content": "example", "fsync": true,
+		}, []string{"&& sync /tmp/report.txt"}},
+	}
+	for _, tt := range tests {
+		s, err := spec.LoadFile(filepath.Join("../../specs/cli", tt.intent, "v2.0.0.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		impl := &s.Spec.Implementation[tt.index]
+		t.Run(tt.intent+"/"+impl.Tool, func(t *testing.T) {
+			applyDefaults(s, tt.params)
+			rendered, err := InterpolateTemplate(s, impl, tt.params)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, fragment := range tt.fragments {
+				if !strings.Contains(rendered, fragment) {
+					t.Errorf("rendered command %q is missing %q", rendered, fragment)
+				}
+			}
+		})
+	}
+}
+
 func TestMappingErrorsNameUnresolvedReferenceOrExpansion(t *testing.T) {
 	for _, tt := range []struct {
 		name    string

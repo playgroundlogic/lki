@@ -13,9 +13,13 @@ func TestInterpolationModifiers(t *testing.T) {
 		input    string
 		want     string
 	}{
+		{"shell_quoted_double", "plain café", "\"plain café\""},
 		{"shell_quoted_double", "\"\\$\x60\n", "\"\\\"\\\\\\$\\\x60\n\""},
+		{"json_escaped", "<café & tea>", "<café & tea>"},
 		{"json_escaped", "\"\\\n\t\x01", "\\\"\\\\\\n\\t\\u0001"},
+		{"url_encoded", "plain_AZ-09.~", "plain_AZ-09.~"},
 		{"url_encoded", "café /+~", "caf%C3%A9%20%2F%2B~"},
+		{"url_encoded", "€\n", "%E2%82%AC%0A"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.modifier, func(t *testing.T) {
