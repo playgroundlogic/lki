@@ -70,7 +70,7 @@ func NowFrom(t time.Time) string {
 }
 
 // SummaryLine formats a quill entry as a one-line human-readable summary.
-// Format per design/flight-plan-goalpost.md §live-quill-emission:
+// Format per design/flight-plan-format-draft.md §Live quill emission:
 //
 //	cast/8f2a3b4c stoop/03 Filesystem::Write /path/to/file   ALLOW   4ms
 //	cast/8f2a3b4c stoop/08 Network::Outbound api.example.com:443/https   THWART   policy: no-network-permitted

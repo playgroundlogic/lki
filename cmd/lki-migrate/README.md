@@ -46,10 +46,8 @@ Flags:
 
 ## Status
 
-Skeleton only. Implementation pending. Lower priority than
-`cedar-from-lki` and `lki-validate` since manual migration of the
-v0.1 → v0.2 specs is complete; this tool earns its place when v0.3
-ships and a new batch of migrations needs running.
+Not implemented: the binary prints "not yet implemented" and exits 1.
+Implementation is tracked in [#77](https://github.com/playgroundlogic/lki/issues/77), for the v0.2 → v0.3 migration.
 
 ## Implementation notes
 

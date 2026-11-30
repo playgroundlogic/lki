@@ -87,6 +87,4 @@ compiled_from:
 | 1    | Validation errors or parse failure |
 | 2    | Usage error (bad flags) |
 
-## Status
-
-Implemented. See `internal/flightplan/` for the core logic.
+Core logic lives in `internal/flightplan/`.

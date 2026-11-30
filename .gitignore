@@ -27,3 +27,9 @@ venv/
 # Go (for any local tooling)
 /vendor/
 *.test
+
+# Locally built binaries at the repo root
+/lki-agent
+
+# Default quill log directory
+.lki/

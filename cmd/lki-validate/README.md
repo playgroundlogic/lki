@@ -30,7 +30,7 @@ produce zero errors and zero warnings. Running against intentionally-
 broken specs (test fixtures) should produce specific errors matching
 the broken aspects.
 
-## Usage (planned)
+## Usage
 
 ```
 lki-validate [flags] <spec-file-or-dir>
@@ -42,9 +42,8 @@ Flags:
   --json                     Output structured JSON instead of human-readable text
 ```
 
-## Status
-
-Skeleton only. Implementation pending.
+Registry resolution is a stub until the type catalog and tool
+registry are extracted ([#78](https://github.com/playgroundlogic/lki/issues/78), [#79](https://github.com/playgroundlogic/lki/issues/79)).
 
 ## Implementation notes
 

@@ -54,11 +54,11 @@ ANTHROPIC_API_KEY=sk-ant-... lki-agent --plan /tmp/demo.cast.yaml
 5. When Claude says it's done or the session is recalled: `EndSession`
 6. Prints summary; quill log at `.lki/quills/<cast-id>.jsonl`
 
-## Session 4 state
+## Execution
 
-Intent execution is still **stubbed** (canned results, no real commands).
-The agent + policy + audit loop is real; the file operations are not.
-Session 5 makes execution real via the resolver pipeline.
+Intent execution currently uses the **stub executor** (canned results;
+no commands run). The agent, policy and audit loop is real; the file
+operations are not. Wiring the real resolver is tracked in [#41](https://github.com/playgroundlogic/lki/issues/41).
 
 ## The LLM seam
 
