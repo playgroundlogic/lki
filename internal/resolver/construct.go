@@ -24,12 +24,14 @@ var DefaultEnv = []string{
 func BuildCommand(s *spec.Spec, impl *spec.Implementation, params map[string]any,
 	workspaceDir string, toolPath string) (*ResolvedCommand, error) {
 
-	// Interpolate the template
+	// Interpolate the template. Template text is normalized before
+	// interpolation (see InterpolateTemplate), so interpolated values are
+	// inserted verbatim.
 	cmdStr, err := InterpolateTemplate(s, impl, params)
 	if err != nil {
 		return nil, fmt.Errorf("interpolate: %w", err)
 	}
-	cmdStr = normalizeCommand(cmdStr)
+	cmdStr = strings.TrimSpace(cmdStr)
 
 	// Determine working directory
 	workDir := workspaceDir
@@ -95,9 +97,14 @@ func buildEnv(workDir string) []string {
 }
 
 // normalizeCommand trims whitespace and collapses newlines + leading spaces
-// within a command string. Templates sometimes span multiple lines for
+// within template text. Templates sometimes span multiple lines for
 // readability; the resolver needs them on one line for shell execution.
 // Preserves shell metacharacters (&&, |, etc.) which must stay intact.
+//
+// It must only be applied to template text before interpolation: applied
+// to an interpolated command it would rewrite parameter values (newlines
+// and runs of spaces inside quoted content), which corrupted write_file
+// content and commit messages (#43).
 func normalizeCommand(cmd string) string {
 	// Split by newlines, trim each line, and rejoin with space
 	// This handles templates like:

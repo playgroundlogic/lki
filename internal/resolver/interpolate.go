@@ -1,6 +1,7 @@
 package resolver
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -34,7 +35,7 @@ func InterpolateTemplate(s *spec.Spec, impl *spec.Implementation, params map[str
 		if err != nil {
 			return "", fmt.Errorf("parameter_mapping.%s: %w", key, err)
 		}
-		derived[key] = val
+		derived[key] = normalizeCommand(val)
 	}
 
 	// Step 2: select the template string (cases or plain string)
@@ -43,7 +44,10 @@ func InterpolateTemplate(s *spec.Spec, impl *spec.Implementation, params map[str
 		return "", fmt.Errorf("template selection: %w", err)
 	}
 
-	// Step 3: interpolate {refs} in the template using derived params
+	// Step 3: normalize the template text (join lines, collapse runs of
+	// spaces), then interpolate {refs}. Normalizing first keeps
+	// interpolated values byte-for-byte intact.
+	templateStr = normalizeCommand(templateStr)
 	result, err := interpolateString(templateStr, derived)
 	if err != nil {
 		return "", fmt.Errorf("template interpolation: %w", err)
@@ -220,6 +224,10 @@ func interpolateString(s string, params map[string]any) (string, error) {
 		s = s[end+1:]
 
 		val, err := resolveRef(inner, params)
+		var lineErr *unquotedLineBreakError
+		if errors.As(err, &lineErr) {
+			return "", err
+		}
 		if err != nil {
 			// For unknown refs, preserve the literal {ref} rather than failing
 			result.WriteString("{")
@@ -263,12 +271,36 @@ func resolveRef(ref string, params map[string]any) (string, error) {
 		strVal = toString(val)
 	}
 
+	// A value inserted without a quoting modifier must not contain a line
+	// break: unlike the joined template text, it would split the command.
+	if !hasQuotingModifier(modifier) && strings.ContainsAny(strVal, "\n\r") {
+		return "", &unquotedLineBreakError{ref: param}
+	}
+
 	// Apply modifier
 	if modifier != "" {
 		strVal = applyModifier(strVal, modifier)
 	}
 
 	return strVal, nil
+}
+
+// unquotedLineBreakError reports a line break in a value that a template
+// inserts without a quoting modifier.
+type unquotedLineBreakError struct{ ref string }
+
+func (e *unquotedLineBreakError) Error() string {
+	return fmt.Sprintf("parameter %q contains a line break but is not quoted in the template", e.ref)
+}
+
+// hasQuotingModifier reports whether a modifier chain quotes the value.
+func hasQuotingModifier(modifier string) bool {
+	for _, m := range strings.Split(modifier, "|") {
+		if strings.TrimSpace(m) == "shell_quoted" {
+			return true
+		}
+	}
+	return false
 }
 
 // splitModifier splits "ref|modifier" into (ref, modifier).
