@@ -1,12 +1,10 @@
 package quill
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 )
@@ -34,7 +32,7 @@ func NewWriter(path string) (*Writer, error) {
 // It computes entry_id before writing if not already set.
 func (w *Writer) Write(e *Entry) error {
 	if e.EntryID == "" {
-		id, err := computeEntryID(e)
+		id, err := EntryID(e)
 		if err != nil {
 			return fmt.Errorf("quill: compute entry_id: %w", err)
 		}
@@ -123,79 +121,6 @@ func SummaryLine(e *Entry) string {
 
 	return fmt.Sprintf("cast/%s stoop/%02d %s   %s   %s",
 		e.CastID, e.StoopNumber, target, outcome, durationStr)
-}
-
-// computeEntryID computes the SHA-256 content address of an audit entry
-// per LKI_FORMAT Chapter 10.2.
-//
-// Canonicalization:
-//  1. Marshal entry to JSON with sorted keys
-//  2. SHA-256 the resulting bytes
-//  3. Return hex string prefixed with "sha256:"
-func computeEntryID(e *Entry) (string, error) {
-	// Marshal with sorted keys by using a canonical JSON representation.
-	// We JSON-marshal the entry, unmarshal into map[string]any (losing
-	// type info), then re-marshal with sorted keys.
-	data, err := json.Marshal(e)
-	if err != nil {
-		return "", err
-	}
-	var raw any
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return "", err
-	}
-	canonical, err := marshalSorted(raw)
-	if err != nil {
-		return "", err
-	}
-	h := sha256.Sum256(canonical)
-	return fmt.Sprintf("sha256:%x", h), nil
-}
-
-// marshalSorted JSON-encodes v with map keys sorted lexicographically.
-func marshalSorted(v any) ([]byte, error) {
-	switch val := v.(type) {
-	case map[string]any:
-		keys := make([]string, 0, len(val))
-		for k := range val {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		var sb strings.Builder
-		sb.WriteByte('{')
-		for i, k := range keys {
-			if i > 0 {
-				sb.WriteByte(',')
-			}
-			kJSON, _ := json.Marshal(k)
-			sb.Write(kJSON)
-			sb.WriteByte(':')
-			vJSON, err := marshalSorted(val[k])
-			if err != nil {
-				return nil, err
-			}
-			sb.Write(vJSON)
-		}
-		sb.WriteByte('}')
-		return []byte(sb.String()), nil
-	case []any:
-		var sb strings.Builder
-		sb.WriteByte('[')
-		for i, item := range val {
-			if i > 0 {
-				sb.WriteByte(',')
-			}
-			itemJSON, err := marshalSorted(item)
-			if err != nil {
-				return nil, err
-			}
-			sb.Write(itemJSON)
-		}
-		sb.WriteByte(']')
-		return []byte(sb.String()), nil
-	default:
-		return json.Marshal(v)
-	}
 }
 
 // ReadAll reads all quill entries from a JSONL file at path.

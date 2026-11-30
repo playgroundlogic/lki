@@ -20,3 +20,7 @@ Targets 0.1.0, the first release. Implements LKI format v0.2.
 - `gauntlet` package (Surface A), `gauntlet` CLI with quill viewer, and the `lki-agent` reference agent
 - Resolver pipeline for real intent execution (not yet wired into the binaries)
 - Project tracking on GitHub: findings are issues; the Finding issue form
+- `quill.EntryID` / `VerifyEntryID` and committed entry_id test vectors
+
+### Changed
+- Quill `entry_id` is the SHA-256 of the entry's RFC 8785 canonical JSON with `entry_id` excluded. Previously the hash covered an empty `entry_id` field and HTML-escaped strings. IDs in logs written before this change do not verify. The format's §10.2 still says canonical YAML; the change of wording is #100.
