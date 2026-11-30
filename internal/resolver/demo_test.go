@@ -228,9 +228,11 @@ func TestDemoScenario_WithRealResolver(t *testing.T) {
 		t.Error("api.json was not removed — remove_files did not execute")
 	}
 
-	dbYAML, _ := os.ReadFile(dbYAMLPath)
-	if !strings.Contains(string(dbYAML), "localhost") {
-		t.Errorf("db.yaml content wrong: %q", string(dbYAML))
+	for path, want := range map[string]string{dbYAMLPath: dbYAMLContent, apiYAMLPath: apiYAMLContent} {
+		got, _ := os.ReadFile(path)
+		if string(got) != want {
+			t.Errorf("%s content: got %q, want %q", filepath.Base(path), got, want)
+		}
 	}
 
 	t.Logf("✓ Demo scenario: JSON → YAML migration actually happened")
