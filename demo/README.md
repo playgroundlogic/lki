@@ -61,10 +61,13 @@ flightplan-compile \
 
 Expected output:
 ```
-flightplan-compile: projecting 7 spec(s) at format version 0.2
-  commit_changes@2.0.0 → /tmp/lki-demo-projections/commit_changes/v2.0.0
-  ...
+flightplan-compile: warning [bird]: bird "claude-sonnet-5-5" is not verified: no mews registry is available
+flightplan-compile: warning [falconer]: falconer "scott@playgroundlogic.co" is not verified: no eyrie principal registry is available
+flightplan-compile: 6 intent(s) allowed, 1 omitted
 ```
+
+The two warnings are expected: there is no bird or principal registry to
+check against yet. `--strict` would turn them into errors.
 
 The cast plan (`/tmp/lki-demo.cast.yaml`) contains:
 - The compiled Cedar policies (safety floor + baselines + tenant template)

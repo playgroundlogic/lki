@@ -204,6 +204,11 @@ type CastPlan struct {
 	// findings/v0.2.md F-046 for the rationale)
 	AllowedIntents []IntentRecord `yaml:"allowed_intents,omitempty" json:"allowed_intents,omitempty"`
 	OmittedIntents []IntentRecord `yaml:"omitted_intents,omitempty" json:"omitted_intents,omitempty"`
+
+	// Warnings are the validation warnings the plan compiled with (a
+	// --strict compile fails on them instead). Not serialized: they
+	// describe the compile, not the cast.
+	Warnings []ValidationIssue `yaml:"-" json:"-"`
 }
 
 // CedarPolicies holds all Cedar policy text for the cast.

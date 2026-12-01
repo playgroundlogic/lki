@@ -63,7 +63,9 @@ func TestLoadFile_ResolvesRelativeWorkspace(t *testing.T) {
 		t.Errorf("git.repo = %q, want %q", fp.Scope.Git.Repo, want)
 	}
 	if err := flightplan.Validate(fp); err != nil {
-		t.Errorf("resolved plan should validate: %v", err)
+		if ve, ok := err.(*flightplan.ValidationError); !ok || ve.HasErrors() {
+			t.Errorf("resolved plan should validate: %v", err)
+		}
 	}
 }
 

@@ -128,6 +128,9 @@ func main() {
 	}
 
 	// Summary to stderr (matches cedar-from-lki style)
+	for _, w := range plan.Warnings {
+		fmt.Fprintf(os.Stderr, "flightplan-compile: %s\n", w)
+	}
 	fmt.Fprintf(os.Stderr, "flightplan-compile: %d intent(s) allowed, %d omitted\n",
 		len(plan.AllowedIntents), len(plan.OmittedIntents))
 }

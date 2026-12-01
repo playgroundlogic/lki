@@ -156,11 +156,8 @@ func Validate(fp *FlightPlan) error {
 
 	// ── Coherence validation ───────────────────────────────────────────────────
 
-	// git.push: true requires network.outbound or the git remote won't be reachable
-	if fp.Scope.Git != nil && fp.Scope.Git.Push && fp.Scope.Network == nil {
-		issues = append(issues, errIssue("scope.git.push",
-			"git.push is true but scope.network is not declared; the git remote won't be reachable"))
-	}
+	// git.push: true requires a network permit covering the git remote
+	issues = append(issues, validateGitPush(fp)...)
 
 	// network.outbound.permit should not allow loopback/link-local without opt-in
 	if fp.Scope.Network != nil && fp.Scope.Network.Outbound != nil {
@@ -177,6 +174,10 @@ func Validate(fp *FlightPlan) error {
 			issues = append(issues, warnIssue("scope.network.outbound.default", "permit_all is permissive; recommended only for development flight plans"))
 		}
 	}
+
+	// ── Reference validation ───────────────────────────────────────────────────
+
+	issues = append(issues, validateReferences(fp)...)
 
 	if len(issues) == 0 {
 		return nil

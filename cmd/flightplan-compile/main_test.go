@@ -147,3 +147,30 @@ func TestCLI_WorkspaceOverride(t *testing.T) {
 		t.Error("compiled_from does not record the workspace override")
 	}
 }
+
+func TestCLI_WarningsPrintedAndStrictFails(t *testing.T) {
+	_, stderr, code := runCompiler(t, "warn_tokens_unlimited.yaml")
+	if code != 0 {
+		t.Fatalf("non-strict exit code: got %d, want 0\nstderr: %s", code, stderr)
+	}
+	if !strings.Contains(stderr, "warning [budget.tokens]") {
+		t.Errorf("stderr lacks the budget.tokens warning:\n%s", stderr)
+	}
+	_, stderr, code = runCompiler(t, "warn_tokens_unlimited.yaml", "--strict")
+	if code == 0 {
+		t.Fatalf("--strict exit code: got 0, want non-zero\nstderr: %s", stderr)
+	}
+	if !strings.Contains(stderr, "budget.tokens") {
+		t.Errorf("--strict stderr does not name the warning:\n%s", stderr)
+	}
+}
+
+func TestCLI_GitPushWithoutPermitFails(t *testing.T) {
+	_, stderr, code := runCompiler(t, "bad_git_push_no_permit.yaml")
+	if code == 0 {
+		t.Fatalf("exit code: got 0, want non-zero")
+	}
+	if !strings.Contains(stderr, "scope.git.push") {
+		t.Errorf("stderr does not name scope.git.push:\n%s", stderr)
+	}
+}

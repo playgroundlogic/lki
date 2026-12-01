@@ -1,0 +1,21 @@
+flight_plan_version: "0.1"
+requires_lki_version: "0.2"
+
+quarry: |
+  Fixture for one flight-plan validation rule (#61).
+
+bird: claude-sonnet-5-5
+falconer: fixture@example.com
+
+scope:
+  workspace: /nonexistent/lki-fixture-workspace
+  network: deny
+
+budget:
+  tokens: unlimited
+
+recall:
+  abort_on:
+    thwarted_stoop: any
+    budget_exhausted: true
+    timeout: true
