@@ -73,6 +73,12 @@ lki-agent --plan /tmp/demo.cast.yaml --provider bedrock \
 5. When Claude says it's done or the session is recalled: `EndSession`
 6. Prints summary; quill log at `.lki/quills/<cast-id>.jsonl`
 
+Ctrl-C (or SIGTERM) ends the cast with `EndSession(session.InterruptReason())`.
+That is recall reason `explicit`, or `interrupted` when the plan sets
+`abort_on.explicit: false`. A summary quill is written and the exit
+status is 130. `gauntlet recall --cast <id>` from another terminal
+recalls the cast before its next stoop.
+
 ## Execution
 
 The resolver executes authorized intents in the cast workspace.

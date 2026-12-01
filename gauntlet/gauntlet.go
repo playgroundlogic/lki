@@ -104,6 +104,9 @@ const (
 	RecallModelRefusal    = cast.RecallModelRefusal
 	RecallAgentError      = cast.RecallAgentError
 	RecallExplicit        = cast.RecallExplicit
+	// RecallInterrupted: the host process was interrupted on a plan that
+	// doesn't accept explicit recall (abort_on.explicit: false).
+	RecallInterrupted = cast.RecallInterrupted
 )
 
 // StoopOutcome is the result of one Stoop call.
@@ -219,6 +222,16 @@ func Stoop(s *Session, intentName string, params map[string]any) (StoopOutcome, 
 		return StoopOutcome{}, fmt.Errorf("Stoop: session is already ended")
 	}
 
+	// A falconer's `gauntlet recall` stops the cast before this stoop.
+	if recall := s.c.CheckExplicitRecall(); recall != "" {
+		return StoopOutcome{
+			Decision:      Thwarted,
+			ThwartReason:  "cast recalled by the falconer",
+			SessionStatus: Recalled,
+			RecallReason:  recall,
+		}, nil
+	}
+
 	// A cast whose budget is exhausted takes no further stoops.
 	if recall := s.c.CheckBudgetRecall(); recall != "" {
 		return StoopOutcome{
@@ -324,6 +337,12 @@ func EndSession(s *Session, reason RecallReason) (SessionSummary, error) {
 		}(s.c.Usage()),
 	}, nil
 }
+
+// InterruptReason is the reason to pass to EndSession when the host
+// process is interrupted (SIGINT, SIGTERM, or the framework's own cancel):
+// RecallExplicit, or RecallInterrupted when the plan sets
+// abort_on.explicit: false.
+func (s *Session) InterruptReason() RecallReason { return s.c.InterruptReason() }
 
 // CastID returns the session's cast ID.
 func (s *Session) CastID() string { return s.c.ID() }

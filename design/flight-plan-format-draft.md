@@ -332,7 +332,12 @@ exhausted. Default true.
 Default true.
 
 **`abort_on.explicit`** — allow falconer to recall explicitly via
-CLI. Default true.
+CLI. Default true. The falconer recalls by interrupting the process
+running the cast, or from another terminal with `gauntlet recall
+--cast <id>`, which the runtime honors before the next stoop; either
+way the summary records `explicit`. With `false`, `gauntlet recall`
+is ignored. An interrupt still ends the cast, since the process is
+stopping, and the summary records `interrupted` instead.
 
 ### `metadata` (Metadata, optional)
 
