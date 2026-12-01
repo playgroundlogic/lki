@@ -10,6 +10,18 @@ implements.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
+The integration surface. Implements LKI format v0.2, flight plan format
+v0.1 and integration contract v0.1; the last two ship with this release
+and are immutable from it.
+
+This is the first release in which Surface A, package
+`github.com/playgroundlogic/lki/gauntlet`, is usable from outside the
+module. The contract (`contract/v0.1/INTEGRATION_CONTRACT.md`) specifies
+it. On 0.x a minor release may change that API; any change is recorded
+here and in a new contract version.
+
 ### Added
 - Flight plans: `abort_on.thwarted_stoop` rule lists (`match` a Cedar action, `then: abort | continue`) are defined and enforced. A thwart no rule matches aborts. (#60)
 - `cedar-from-lki --check` exits non-zero when a committed projection differs from what the specs produce, and `--diff` prints the difference. CI runs `--check` on `specs/cli`. (#63)
@@ -24,6 +36,7 @@ implements.
 - The agent integration contract ships as `contract/v0.1/INTEGRATION_CONTRACT.md` and is immutable from this release. It covers Surface A's five operations as exported by `gauntlet`, cast and guard modes, adapter responsibilities, how sessions end, audit identity and the MCP projection. The design draft is now a pointer. (#59)
 
 ### Changed
+- `gauntlet cast` is documented as the scripted test harness; `lki-agent` is the LLM-driven runner. (#66)
 - Surface A is usable from other modules. `SessionConfig.Plan` is a public `*gauntlet.Plan` (`LoadPlan`, `ParsePlan`, with `Bird`, `Quarry`, `Falconer`, `Budget` accessors) and `SessionConfig.Executor` is the public `gauntlet.Executor` interface (`ExecResult`, `NewResolverExecutor`, `NewStubExecutor`). `examples/adapter`, a separate module built in CI, drives a session through exported identifiers only. (#55)
 
 ### Fixed
@@ -65,5 +78,6 @@ First release. Implements LKI format v0.2.
 - Quill `entry_id` is the SHA-256 of the entry's RFC 8785 canonical JSON with `entry_id` excluded. Previously the hash covered an empty `entry_id` field and HTML-escaped strings. IDs in logs written before this change do not verify. The format's §10.2 still says canonical YAML; the change of wording is #100.
 - `lki-agent` runs the model named by the cast plan's `bird`. `--model` is an override, and it warns when it differs from the bird. Quill entries and the Cedar principal carry `bird:<id>` and `model:<id>` labels.
 
-[Unreleased]: https://github.com/playgroundlogic/lki/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/playgroundlogic/lki/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/playgroundlogic/lki/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/playgroundlogic/lki/releases/tag/v0.1.0
