@@ -10,6 +10,9 @@ implements.
 
 ## [Unreleased]
 
+### Changed
+- Specs are selected by format version. Several versions of an intent can sit side by side under `specs/cli/` (v2.0.0 at format 0.2, v3.0.0 at format 0.3). `flightplan-compile` uses the latest intent version at the plan's `requires_lki_version`. A cast runs exactly the versions its plan pins, and the resolver executes those same versions. `cedar-from-lki` projects every supported format unless `--format-version` is given. `tools-from-lki` gains `--format-version`, and with `--cast-plan` resolves the plan's pinned versions. Compiling a format-0.2 flight plan is byte-identical to before; golden cast plans guard this. (#150)
+
 ## [0.2.2] - 2026-12-01
 
 Security patch. Implements LKI format v0.2, flight plan format v0.1 and

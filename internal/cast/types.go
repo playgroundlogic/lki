@@ -83,7 +83,9 @@ type Cast struct {
 	plan     *flightplan.CastPlan
 	schema   *pdp.Schema
 	policies *pdp.Policies
-	specs    map[string]*spec.Spec // keyed by intent name
+	specs    map[string]*spec.Spec // keyed by intent name; the versions the plan pins
+	// formatVersion is the LKI format of specs (one per session).
+	formatVersion string
 
 	id        string
 	startTime time.Time

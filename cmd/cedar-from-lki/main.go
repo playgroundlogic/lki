@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/playgroundlogic/lki/internal/cedar"
@@ -22,7 +23,7 @@ import (
 func main() {
 	fs := flag.NewFlagSet("cedar-from-lki", flag.ExitOnError)
 	outputDir := fs.String("o", "", "Output directory (default: ./projections)")
-	formatVersion := fs.String("format-version", "0.2", "Target format version")
+	formatVersion := fs.String("format-version", "", "Project only specs at this lki_version (default: every supported version)")
 	checkMode := fs.Bool("check", false, "Compare the projection with the files in the output directory instead of writing; exit 1 if any differ")
 	diffMode := fs.Bool("diff", false, "Like --check, and print a unified diff for each file that differs")
 
@@ -86,13 +87,14 @@ const (
 	modeDiff                 // compare and print unified diffs
 )
 
-// run projects every spec at targetVersion. In write mode it writes the
+// run projects every spec at targetVersion ("" for every supported
+// version; projections are keyed by intent version, so formats don't
+// collide). In write mode it writes the
 // files under outDir. In check and diff modes it writes nothing and returns
 // the files whose content differs from (or is missing in) outDir; diff mode
 // also prints a unified diff for each to w.
 func run(specsDir, outDir, targetVersion string, mode runMode, w io.Writer) ([]string, error) {
-	// LoadDir skips files with unsupported lki_version (ErrUnsupportedFormatVersion)
-	// and returns only specs the v0.2 parser can handle.
+	// Files with an unsupported lki_version are skipped and reported.
 	allSpecs, skipped, err := spec.LoadDirReport(specsDir)
 	for _, sk := range skipped {
 		if !sk.KnownOlder() {
@@ -104,17 +106,27 @@ func run(specsDir, outDir, targetVersion string, mode runMode, w io.Writer) ([]s
 	}
 
 	var filtered []*spec.Spec
+	formats := map[string]bool{}
 	for _, s := range allSpecs {
-		if s.LKIVersion == targetVersion {
+		if targetVersion == "" || s.LKIVersion == targetVersion {
 			filtered = append(filtered, s)
+			formats[s.LKIVersion] = true
 		}
 	}
 
 	if len(filtered) == 0 {
+		if targetVersion == "" {
+			return nil, fmt.Errorf("no supported specs found in %s", specsDir)
+		}
 		return nil, fmt.Errorf("no specs found with lki_version=%q in %s", targetVersion, specsDir)
 	}
 
-	fmt.Fprintf(os.Stderr, "cedar-from-lki: projecting %d spec(s) at format version %s\n", len(filtered), targetVersion)
+	var formatList []string
+	for f := range formats {
+		formatList = append(formatList, f)
+	}
+	sort.Strings(formatList)
+	fmt.Fprintf(os.Stderr, "cedar-from-lki: projecting %d spec(s) at format version %s\n", len(filtered), strings.Join(formatList, ", "))
 
 	var differing []string
 	for _, s := range filtered {

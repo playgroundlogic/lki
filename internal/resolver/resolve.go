@@ -145,16 +145,18 @@ func (r *Resolver) ensureSpecsLoaded() error {
 	if r.specs != nil {
 		return nil
 	}
-	allSpecs, err := spec.LoadDir(r.SpecsDir)
+	// Without pinned specs (SetSpecs), run the latest format-0.2 specs.
+	catalog, err := spec.LoadCatalog(r.SpecsDir)
 	if err != nil {
 		return err
 	}
-	r.specs = make(map[string]*spec.Spec, len(allSpecs))
-	for _, s := range allSpecs {
-		r.specs[s.Spec.Intent] = s
-	}
+	r.specs = catalog.Latest("0.2")
 	return nil
 }
+
+// SetSpecs fixes the specs the resolver executes, keyed by intent; the
+// cast passes the versions its plan pins.
+func (r *Resolver) SetSpecs(specs map[string]*spec.Spec) { r.specs = specs }
 
 // buildOutput constructs the structured output for an intent invocation.
 // Each intent has a documented output type (Chapter 10); we build a

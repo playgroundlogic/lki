@@ -26,6 +26,7 @@ func main() {
 	specsDir := fs.String("specs-dir", "", "Load all specs from this directory")
 	castPlan := fs.String("cast-plan", "", "Load cast plan and emit only allowed intents")
 	specsBase := fs.String("specs-base", "", "Specs directory for resolving cast plan intents (default: ./specs/cli)")
+	formatVersion := fs.String("format-version", "0.2", "With --specs-dir, emit the latest spec of each intent at this lki_version")
 	pretty := fs.Bool("pretty", false, "Indent JSON output")
 	count := fs.Bool("count", false, "Print tool count to stderr")
 
@@ -59,7 +60,7 @@ func main() {
 	var err error
 
 	if *specsDir != "" {
-		defs, err = defsFromSpecsDir(*specsDir)
+		defs, err = defsFromSpecsDir(*specsDir, *formatVersion)
 	} else {
 		base := *specsBase
 		if base == "" {
@@ -95,13 +96,14 @@ func main() {
 	}
 }
 
-func defsFromSpecsDir(dir string) ([]toolspec.ToolDef, error) {
-	specs, err := spec.LoadDir(dir)
+func defsFromSpecsDir(dir, format string) ([]toolspec.ToolDef, error) {
+	catalog, err := spec.LoadCatalog(dir)
 	if err != nil {
 		return nil, fmt.Errorf("load specs from %s: %w", dir, err)
 	}
+	specs := catalog.LatestList(format)
 	if len(specs) == 0 {
-		return nil, fmt.Errorf("no supported specs found in %s", dir)
+		return nil, fmt.Errorf("no specs at lki_version %s found in %s", format, dir)
 	}
 	return toolspec.FromSpecs(specs), nil
 }
@@ -117,16 +119,18 @@ func defsFromCastPlan(planPath, specsBase string) ([]toolspec.ToolDef, error) {
 		return nil, fmt.Errorf("cast plan has no allowed_intents")
 	}
 
-	// Load all specs from the specs directory
-	allSpecs, err := spec.LoadDir(specsBase)
+	// Resolve the intent versions the plan pins.
+	catalog, err := spec.LoadCatalog(specsBase)
 	if err != nil {
 		return nil, fmt.Errorf("load specs from %s: %w", specsBase, err)
 	}
-
-	// Index specs by intent name
-	specByIntent := make(map[string]*spec.Spec, len(allSpecs))
-	for _, s := range allSpecs {
-		specByIntent[s.Spec.Intent] = s
+	var pins []spec.Pin
+	for _, a := range plan.AllowedIntents {
+		pins = append(pins, spec.Pin{Intent: a.Intent, IntentVersion: a.IntentVersion})
+	}
+	specByIntent, _, err := catalog.SessionSpecs(pins, nil, "0.2")
+	if err != nil {
+		return nil, err
 	}
 
 	// Build defs for allowed intents only

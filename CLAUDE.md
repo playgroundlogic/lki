@@ -78,6 +78,12 @@ behavior requires a version bump.
 If unsure, default to "create a new version" — the cost of a version
 bump is small; the cost of a broken historical record is large.
 
+**Edge case: pre-release artifacts.** A format version under
+development (v0.3 during lki 0.3.0) needs its specs, registries and
+projections on main for tests to run. They are pre-release until the
+release that ships the format is tagged, and become immutable at that
+tag, not at merge. Decided in #81.
+
 ### Findings before changes
 
 When you find an issue with the current shipped format, **record it

@@ -12,8 +12,9 @@ import (
 // Per Chapter 9.8.
 func ProjectPolicies(s *spec.Spec) (*PolicySet, error) {
 	ps := &PolicySet{
-		Intent:  s.Spec.Intent,
-		Version: s.Spec.IntentVersion,
+		Intent:        s.Spec.Intent,
+		Version:       s.Spec.IntentVersion,
+		FormatVersion: s.LKIVersion,
 	}
 
 	var err error

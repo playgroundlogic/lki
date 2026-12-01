@@ -1,0 +1,140 @@
+cast_plan_version: "0.1"
+quarry: |
+  Investigate the data flow from POST /api/orders through to the database.
+  Identify which functions handle the request and document the call chain.
+  Note any error-handling gaps.
+bird: claude-sonnet-5-5
+falconer: alice@example.com
+cedar_policies:
+  safety_floor: ""
+  baselines:
+    grep_files: |
+      // Baseline policies for grep_files@2.0.0
+
+      // Baseline: agents may read files for grep_files within their working directory
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Read",
+        resource
+      )
+      when {
+        context.intent_name == "grep_files" &&
+        context.purpose == "user_facing" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+    list_directory: |
+      // Baseline policies for list_directory@2.0.0
+
+      // Baseline: agents may read files for list_directory within their working directory
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Read",
+        resource
+      )
+      when {
+        context.intent_name == "list_directory" &&
+        context.purpose == "user_facing" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+    read_file: |
+      // Baseline policies for read_file@2.0.0
+
+      // Baseline: agents may read files for read_file within their working directory
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Read",
+        resource
+      )
+      when {
+        context.intent_name == "read_file" &&
+        context.purpose == "user_facing" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+  tenant_template: |+
+    // Flight-plan-derived tenant restrictions
+    // Compiled from: <normalized>
+
+    // Restrict all filesystem operations to the declared workspace
+    // workspace: /home/alice/src/backend
+    forbid (
+      principal,
+      action in [Lki::Action::"Filesystem::Read", Lki::Action::"Filesystem::Write",
+                 Lki::Action::"Filesystem::Delete", Lki::Action::"Filesystem::Execute"],
+      resource
+    )
+    when {
+      !resource.is_within_working_dir
+    };
+
+    // scope.mode read_only: no filesystem writes or deletes anywhere
+    forbid (
+      principal,
+      action in [Lki::Action::"Filesystem::Write", Lki::Action::"Filesystem::Delete",
+                 Lki::Action::"Filesystem::Execute"],
+      resource
+    );
+
+    forbid (
+      principal,
+      action in [Lki::Action::"Filesystem::Write", Lki::Action::"Filesystem::Delete"],
+      resource
+    )
+    when {
+      context.purpose == "user_facing" &&
+      (resource.canonical like "*/.git" || resource.canonical like "*/.git/*" ||
+       resource.canonical like "*/.giT" || resource.canonical like "*/.giT/*" ||
+       resource.canonical like "*/.gIt" || resource.canonical like "*/.gIt/*" ||
+       resource.canonical like "*/.gIT" || resource.canonical like "*/.gIT/*" ||
+       resource.canonical like "*/.Git" || resource.canonical like "*/.Git/*" ||
+       resource.canonical like "*/.GiT" || resource.canonical like "*/.GiT/*" ||
+       resource.canonical like "*/.GIt" || resource.canonical like "*/.GIt/*" ||
+       resource.canonical like "*/.GIT" || resource.canonical like "*/.GIT/*")
+    };
+
+    // Token budget bound (runtime enforces; Cedar records the limit)
+    // token_budget: 200 cents
+
+runtime:
+  timeout_ms: 1200000
+  stoop_limit: 200
+  cost_limit_units: 200
+  cost_limit_resource: cents
+recall:
+  abort_on_thwarted_stoop: any
+  abort_on_budget_exhausted: true
+  abort_on_timeout: true
+  abort_on_explicit_recall: true
+metadata:
+  ticket: BACK-1842
+  description: Audit data flow for security review
+compiled_from:
+  flight_plan_version: "0.1"
+  flight_plan_sha256: 266f7f1171a31c3bf63b32ed7ccf033828a981776708a36766ec16664615ab22
+  compiler_version: golden
+  compiled_at: <normalized>
+allowed_intents:
+  - intent: grep_files
+    intent_version: 2.0.0
+    reason_included: capability_satisfied_by_scope
+  - intent: list_directory
+    intent_version: 2.0.0
+    reason_included: capability_satisfied_by_scope
+  - intent: read_file
+    intent_version: 2.0.0
+    reason_included: capability_satisfied_by_scope
+omitted_intents:
+  - intent: commit_changes
+    intent_version: 2.0.0
+    reason_omitted: scope.mode is read_only; filesystem[1] is a write
+  - intent: fetch_url
+    intent_version: 2.0.0
+    reason_omitted: scope.mode is read_only; filesystem[0] is a write
+  - intent: remove_files
+    intent_version: 2.0.0
+    reason_omitted: scope.mode is read_only; filesystem[0] is a delete
+  - intent: write_file
+    intent_version: 2.0.0
+    reason_omitted: scope.mode is read_only; filesystem[0] is a write

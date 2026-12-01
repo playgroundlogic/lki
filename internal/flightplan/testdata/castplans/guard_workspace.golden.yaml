@@ -1,0 +1,236 @@
+cast_plan_version: "0.1"
+mode: guard
+quarry: ""
+bird: claude-sonnet-5-5
+falconer: scott@playgroundlogic.co
+cedar_policies:
+  safety_floor: |
+    // Safety: no spawning of system-critical tools by default
+    forbid (
+      principal,
+      action == Lki::Action::"Process::Spawn",
+      resource
+    )
+    when {
+      resource.is_system_critical
+    };
+  baselines:
+    grep_files: |
+      // Baseline policies for grep_files@2.0.0
+
+      // Baseline: agents may read files for grep_files within their working directory
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Read",
+        resource
+      )
+      when {
+        context.intent_name == "grep_files" &&
+        context.purpose == "user_facing" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+    list_directory: |
+      // Baseline policies for list_directory@2.0.0
+
+      // Baseline: agents may read files for list_directory within their working directory
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Read",
+        resource
+      )
+      when {
+        context.intent_name == "list_directory" &&
+        context.purpose == "user_facing" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+    read_file: |
+      // Baseline policies for read_file@2.0.0
+
+      // Baseline: agents may read files for read_file within their working directory
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Read",
+        resource
+      )
+      when {
+        context.intent_name == "read_file" &&
+        context.purpose == "user_facing" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+    remove_files: |
+      // Baseline policies for remove_files@2.0.0
+
+      // Baseline: agents may delete files for remove_files
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Delete",
+        resource
+      )
+      when {
+        context.intent_name == "remove_files" &&
+        context.purpose == "user_facing" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+    write_file: |
+      // Baseline policies for write_file@2.0.0
+
+      // Baseline: agents may write write_file output to their working directory
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Write",
+        resource
+      )
+      when {
+        context.intent_name == "write_file" &&
+        context.purpose == "user_facing" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+
+      // Baseline: agents may write to .git internals when committing
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Write",
+        resource
+      )
+      when {
+        context.intent_name == "write_file" &&
+        context.purpose == "implementation_detail" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+
+      // Baseline: agents may spawn mv as part of write_file
+      permit (
+        principal,
+        action == Lki::Action::"Process::Spawn",
+        resource
+      )
+      when {
+        resource == Lki::Tool::"mv" &&
+        context.intent_name == "write_file" &&
+        context.uid_required == "current"
+      };
+
+      // Baseline: agents may spawn mktemp as part of write_file
+      permit (
+        principal,
+        action == Lki::Action::"Process::Spawn",
+        resource
+      )
+      when {
+        resource == Lki::Tool::"mktemp" &&
+        context.intent_name == "write_file" &&
+        context.uid_required == "current"
+      };
+
+      // Baseline: agents may spawn mkdir as part of write_file
+      permit (
+        principal,
+        action == Lki::Action::"Process::Spawn",
+        resource
+      )
+      when {
+        resource == Lki::Tool::"mkdir" &&
+        context.intent_name == "write_file" &&
+        context.uid_required == "current"
+      };
+
+      // Baseline: agents may spawn chmod as part of write_file
+      permit (
+        principal,
+        action == Lki::Action::"Process::Spawn",
+        resource
+      )
+      when {
+        resource == Lki::Tool::"chmod" &&
+        context.intent_name == "write_file" &&
+        context.uid_required == "current"
+      };
+
+      // Baseline: agents may spawn sync as part of write_file
+      permit (
+        principal,
+        action == Lki::Action::"Process::Spawn",
+        resource
+      )
+      when {
+        resource == Lki::Tool::"sync" &&
+        context.intent_name == "write_file" &&
+        context.uid_required == "current"
+      };
+  tenant_template: |+
+    // Flight-plan-derived tenant restrictions
+    // Compiled from: <normalized>
+
+    // Restrict all filesystem operations to the declared workspace
+    // workspace: /home/scott/src/configs-demo
+    forbid (
+      principal,
+      action in [Lki::Action::"Filesystem::Read", Lki::Action::"Filesystem::Write",
+                 Lki::Action::"Filesystem::Delete", Lki::Action::"Filesystem::Execute"],
+      resource
+    )
+    when {
+      !resource.is_within_working_dir
+    };
+
+    forbid (
+      principal,
+      action in [Lki::Action::"Filesystem::Write", Lki::Action::"Filesystem::Delete"],
+      resource
+    )
+    when {
+      context.purpose == "user_facing" &&
+      (resource.canonical like "*/.git" || resource.canonical like "*/.git/*" ||
+       resource.canonical like "*/.giT" || resource.canonical like "*/.giT/*" ||
+       resource.canonical like "*/.gIt" || resource.canonical like "*/.gIt/*" ||
+       resource.canonical like "*/.gIT" || resource.canonical like "*/.gIT/*" ||
+       resource.canonical like "*/.Git" || resource.canonical like "*/.Git/*" ||
+       resource.canonical like "*/.GiT" || resource.canonical like "*/.GiT/*" ||
+       resource.canonical like "*/.GIt" || resource.canonical like "*/.GIt/*" ||
+       resource.canonical like "*/.GIT" || resource.canonical like "*/.GIT/*")
+    };
+
+runtime:
+  timeout_ms: 0
+  stoop_limit: 0
+  cost_limit_units: 0
+  cost_limit_resource: ""
+recall:
+  abort_on_thwarted_stoop: false
+  abort_on_budget_exhausted: false
+  abort_on_timeout: false
+  abort_on_explicit_recall: false
+compiled_from:
+  flight_plan_version: "0.1"
+  flight_plan_sha256: 76cfe1b64a462be2d6d66c3e8616f98907566d860088570625c41da9fc682a84
+  compiler_version: golden
+  compiled_at: <normalized>
+allowed_intents:
+  - intent: grep_files
+    intent_version: 2.0.0
+    reason_included: capability_satisfied_by_scope
+  - intent: list_directory
+    intent_version: 2.0.0
+    reason_included: capability_satisfied_by_scope
+  - intent: read_file
+    intent_version: 2.0.0
+    reason_included: capability_satisfied_by_scope
+  - intent: remove_files
+    intent_version: 2.0.0
+    reason_included: capability_satisfied_by_scope
+  - intent: write_file
+    intent_version: 2.0.0
+    reason_included: capability_satisfied_by_scope
+omitted_intents:
+  - intent: commit_changes
+    intent_version: 2.0.0
+    reason_omitted: 'state_mutation[0] (resource_type: GitRepository@1.x) not permitted: no matching scope declaration'
+  - intent: fetch_url
+    intent_version: 2.0.0
+    reason_omitted: network outbound not permitted (scope.network is deny or no matching outbound.permit rule)

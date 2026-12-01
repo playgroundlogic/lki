@@ -46,13 +46,18 @@ func Compile(fp *FlightPlan, cfg CompileConfig) (*CastPlan, error) {
 		warnings = ve.Issues
 	}
 
-	// Load specs
-	specs, err := spec.LoadDir(cfg.SpecsDir)
+	// Load specs: the latest intent versions at the plan's LKI format.
+	catalog, err := spec.LoadCatalog(cfg.SpecsDir)
 	if err != nil {
 		return nil, fmt.Errorf("load specs from %s: %w", cfg.SpecsDir, err)
 	}
+	format := fp.RequiresLKIVersion
+	if format == "" {
+		format = DefaultLKIVersion
+	}
+	specs := catalog.LatestList(format)
 	if len(specs) == 0 {
-		return nil, fmt.Errorf("no specs found in %s", cfg.SpecsDir)
+		return nil, fmt.Errorf("no specs at lki_version %s found in %s", format, cfg.SpecsDir)
 	}
 
 	// Match specs against scope

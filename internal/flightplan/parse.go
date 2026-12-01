@@ -17,6 +17,10 @@ var SupportedFlightPlanVersions = []string{"0.1"}
 // SupportedLKIVersions lists accepted requires_lki_version values.
 var SupportedLKIVersions = []string{"0.2"}
 
+// DefaultLKIVersion is the LKI format a flight plan compiles against when
+// it doesn't declare requires_lki_version (flight plan format v0.1).
+const DefaultLKIVersion = "0.2"
+
 // ParseError is returned when a flight plan file cannot be parsed.
 type ParseError struct {
 	Path    string

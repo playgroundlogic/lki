@@ -87,15 +87,13 @@ func NewCast(plan *flightplan.CastPlan, cfg Config) (*Cast, error) {
 	}
 	c.schema = schema
 
-	// Load LKI specs for PDP query construction
-	allSpecs, err := spec.LoadDir(cfg.SpecsDir)
+	// Load the LKI specs the plan pins, for PDP query construction.
+	specs, format, err := PlanSpecs(plan, cfg.SpecsDir)
 	if err != nil {
-		return nil, fmt.Errorf("NewCast: load specs from %s: %w", cfg.SpecsDir, err)
+		return nil, fmt.Errorf("NewCast: %w", err)
 	}
-	c.specs = make(map[string]*spec.Spec, len(allSpecs))
-	for _, s := range allSpecs {
-		c.specs[s.Spec.Intent] = s
-	}
+	c.specs = specs
+	c.formatVersion = format
 
 	// Open quill log
 	quillPath := filepath.Join(cfg.QuillDir, cfg.CastID+".jsonl")
@@ -501,8 +499,41 @@ func NewResolverExecutor(plan *flightplan.CastPlan, specsDir string) *resolver.R
 	if specsDir == "" {
 		specsDir = filepath.Join("specs", "cli")
 	}
-	return resolver.NewResolver(specsDir, planWorkingDir(plan))
+	r := resolver.NewResolver(specsDir, planWorkingDir(plan))
+	// Execute the same spec versions the cast evaluates policy against.
+	// On error the resolver falls back to the latest format-0.2 specs,
+	// and NewCast reports the same error.
+	if specs, _, err := PlanSpecs(plan, specsDir); err == nil {
+		r.SetSpecs(specs)
+	}
+	return r
 }
+
+// PlanSpecs loads the specs a cast plan pins: its allowed intents at their
+// recorded versions (required), its omitted intents where present, and
+// the latest version of any other intent at the same LKI format. Plans
+// that record no intent versions use format 0.2.
+func PlanSpecs(plan *flightplan.CastPlan, specsDir string) (map[string]*spec.Spec, string, error) {
+	if specsDir == "" {
+		cwd, _ := os.Getwd()
+		specsDir = filepath.Join(cwd, "specs", "cli")
+	}
+	catalog, err := spec.LoadCatalog(specsDir)
+	if err != nil {
+		return nil, "", fmt.Errorf("load specs from %s: %w", specsDir, err)
+	}
+	pins := func(records []flightplan.IntentRecord) []spec.Pin {
+		out := make([]spec.Pin, 0, len(records))
+		for _, r := range records {
+			out = append(out, spec.Pin{Intent: r.Intent, IntentVersion: r.IntentVersion})
+		}
+		return out
+	}
+	return catalog.SessionSpecs(pins(plan.AllowedIntents), pins(plan.OmittedIntents), flightplan.DefaultLKIVersion)
+}
+
+// FormatVersion is the LKI format version of the specs this cast runs.
+func (c *Cast) FormatVersion() string { return c.formatVersion }
 
 func planWorkingDir(plan *flightplan.CastPlan) string {
 	for _, line := range strings.Split(plan.CedarPolicies.TenantTemplate, "\n") {
@@ -593,7 +624,7 @@ func (c *Cast) buildThwartEntry(stoop int, toolName string, params map[string]an
 
 func (c *Cast) baseEntry(stoop int, toolName string, params map[string]any) *quill.Entry {
 	return &quill.Entry{
-		SchemaVersion: "0.2",
+		SchemaVersion: auditSchemaVersion(c.formatVersion),
 		Timestamp:     quill.NowFrom(c.cfg.Now()),
 		CastID:        c.quillCastID(),
 		StoopNumber:   stoop,
@@ -626,7 +657,7 @@ func (c *Cast) emitQuill(e *quill.Entry) {
 func (c *Cast) emitCastSummary(reason RecallReason) {
 	elapsed := c.cfg.Now().Sub(c.startTime).Milliseconds()
 	e := &quill.Entry{
-		SchemaVersion: "0.2",
+		SchemaVersion: auditSchemaVersion(c.formatVersion),
 		Timestamp:     quill.NowFrom(c.cfg.Now()),
 		CastID:        c.quillCastID(),
 		Principal: quill.PrincipalRecord{
@@ -787,5 +818,14 @@ func (c *Cast) usageRecord() *quill.UsageRecord {
 		BudgetLimit:              limit,
 		BudgetResource:           c.plan.Runtime.CostLimitResource,
 		BudgetExhausted:          c.budgetExhausted,
+	}
+}
+
+// auditSchemaVersion is the quill schema_version for a session at the
+// given LKI format. Format 0.2 sessions write audit schema 0.2.
+func auditSchemaVersion(format string) string {
+	switch format {
+	default:
+		return "0.2"
 	}
 }
