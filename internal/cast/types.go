@@ -8,7 +8,9 @@ import (
 	"github.com/playgroundlogic/lki/internal/intentstub"
 	"github.com/playgroundlogic/lki/internal/pdp"
 	"github.com/playgroundlogic/lki/internal/quill"
+	"github.com/playgroundlogic/lki/internal/semantics"
 	"github.com/playgroundlogic/lki/internal/spec"
+	"github.com/playgroundlogic/lki/internal/types"
 )
 
 // RecallReason explains why a cast terminated.
@@ -93,6 +95,10 @@ type Cast struct {
 	formatVersion string
 	// segment is put on the first entry of a log that continues another.
 	segment *quill.SegmentRecord
+	// Format 0.3+ sessions: the registries and each pinned spec compiled
+	// with internal/grammar (nil for format 0.2).
+	registry *types.Registry
+	compiled map[string]*semantics.Spec
 
 	id        string
 	startTime time.Time

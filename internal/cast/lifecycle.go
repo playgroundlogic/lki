@@ -19,8 +19,10 @@ import (
 	"github.com/playgroundlogic/lki/internal/pdp"
 	"github.com/playgroundlogic/lki/internal/quill"
 	"github.com/playgroundlogic/lki/internal/resolver"
+	"github.com/playgroundlogic/lki/internal/semantics"
 	"github.com/playgroundlogic/lki/internal/spec"
 	"github.com/playgroundlogic/lki/internal/toolspec"
+	"github.com/playgroundlogic/lki/internal/types"
 )
 
 // StoopResult is the outcome of one stoop. Returned by ExecuteStoop.
@@ -94,6 +96,24 @@ func NewCast(plan *flightplan.CastPlan, cfg Config) (*Cast, error) {
 	}
 	c.specs = specs
 	c.formatVersion = format
+	if format != flightplan.DefaultLKIVersion {
+		// Format 0.3+: load the registries and compile every pinned spec's
+		// expressions and templates now, so spec errors stop the session
+		// before any stoop.
+		reg, err := types.Load(types.Locate(cfg.SpecsDir), format)
+		if err != nil {
+			return nil, fmt.Errorf("NewCast: %w", err)
+		}
+		c.registry = reg
+		c.compiled = map[string]*semantics.Spec{}
+		for intent, s := range specs {
+			cs, err := semantics.For(s, reg)
+			if err != nil {
+				return nil, fmt.Errorf("NewCast: %w", err)
+			}
+			c.compiled[intent] = cs
+		}
+	}
 
 	// Open quill log
 	quillPath := filepath.Join(cfg.QuillDir, cfg.CastID+".jsonl")
@@ -188,7 +208,11 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 	}
 
 	principal := c.castPrincipal()
-	queries, err := buildPDPQueries(intentSpec, params, principal, c.id)
+	var fields fieldEvaluator = v02Fields{params}
+	if cs := c.compiled[toolName]; cs != nil {
+		fields = &v03Fields{spec: cs, input: params}
+	}
+	queries, err := buildPDPQueriesWith(intentSpec, params, principal, c.id, fields)
 	if err != nil {
 		var rej *RequestError
 		if errors.As(err, &rej) {

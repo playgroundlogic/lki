@@ -33,6 +33,7 @@ func Validate(s *spec.Spec, cfg Config) Issues {
 	issues = append(issues, v.checkAntiPatterns()...)
 	issues = append(issues, v.checkTypeRegistry()...)
 	issues = append(issues, v.checkToolRegistry()...)
+	issues = append(issues, v.checkGrammarV03()...)
 
 	return issues
 }

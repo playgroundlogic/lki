@@ -11,6 +11,11 @@ implements.
 ## [Unreleased]
 
 ### Added
+- Format 0.3 sessions and specs use `internal/grammar` (#152).
+  - `internal/semantics` compiles a v0.3 spec's capability `required_if` expressions and field templates against the registries, and evaluates them per stoop. `required_if` fails closed, runtime values are checked against their declared types, and lists expand in paths.
+  - A v0.3 cast compiles its pinned specs at session start.
+  - `lki-validate` reports v0.3 grammar problems as errors.
+  - On every documented example of the shipped specs, the v0.3 evaluator builds exactly the same policy queries as the frozen v0.2 code. Format 0.2 code paths are unchanged.
 - Audit schema 0.3 for format 0.3 sessions (#159).
   - Entries carry `session_mode` and a `prev_entry_id` hash chain, and the summary records `entry_count`.
   - Allowed stoops write a decision entry, fsynced before the command runs, then an `execution` entry. A failed write fails the stoop, so nothing runs unaudited.
