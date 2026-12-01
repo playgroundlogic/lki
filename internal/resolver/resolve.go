@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"time"
 
 	"github.com/playgroundlogic/lki/internal/intentstub"
@@ -299,7 +301,18 @@ func (r *Resolver) sandbox(s *spec.Spec, cmd *ResolvedCommand) (*ResolvedCommand
 		return nil, nil, fmt.Errorf("sandbox: temp dir: %w", err)
 	}
 	cleanup := func() { _ = os.RemoveAll(tmp) }
-	wrapped, why := sandboxCommand(cmd, PolicyFor(s, r.WorkspaceDir, cmd.ExecPath, tmp))
+	// The sandbox wraps an absolute executable path. Commands are built
+	// with the bare name ("sh", "cat"); resolve it the way exec would.
+	target, err := absoluteCommand(cmd)
+	if err != nil {
+		cleanup()
+		return nil, nil, fmt.Errorf("sandbox: %w", err)
+	}
+	policy := PolicyFor(s, r.WorkspaceDir, cmd.ExecPath, tmp)
+	if policy.ReadDeny != "" {
+		policy.ReadAllow = append(policy.ReadAllow, realPath(target.Args[0]))
+	}
+	wrapped, why := sandboxCommand(target, policy)
 	if wrapped == nil {
 		cleanup()
 		if mode == SandboxRequire {
@@ -310,4 +323,27 @@ func (r *Resolver) sandbox(s *spec.Spec, cmd *ResolvedCommand) (*ResolvedCommand
 	}
 	wrapped.Env = withEnv(wrapped.Env, "TMPDIR", realPath(tmp))
 	return wrapped, cleanup, nil
+}
+
+// absoluteCommand returns cmd with Args[0] resolved to an absolute path,
+// using the same PATH lookup exec.Command performs at run time.
+func absoluteCommand(cmd *ResolvedCommand) (*ResolvedCommand, error) {
+	if len(cmd.Args) == 0 {
+		return nil, fmt.Errorf("empty command")
+	}
+	if filepath.IsAbs(cmd.Args[0]) {
+		return cmd, nil
+	}
+	path, err := exec.LookPath(cmd.Args[0])
+	if err != nil {
+		return nil, fmt.Errorf("resolve %q: %w", cmd.Args[0], err)
+	}
+	if !filepath.IsAbs(path) {
+		if path, err = filepath.Abs(path); err != nil {
+			return nil, err
+		}
+	}
+	out := *cmd
+	out.Args = append([]string{path}, cmd.Args[1:]...)
+	return &out, nil
 }

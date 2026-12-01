@@ -10,6 +10,9 @@ implements.
 
 ## [Unreleased]
 
+### Security
+- The execution sandbox now applies to resolver commands. Since 0.2.0 the resolver built commands with a bare executable name (`sh`, `cat`), and the sandbox wrapper accepts only absolute paths, so `LKI_SANDBOX=auto` ran every stoop unsandboxed and `require` would have refused them all. The executable is now resolved to its absolute path before wrapping, and an end-to-end test through `Resolver.Execute` with `LKI_SANDBOX=require` checks that writes outside the workspace and reads under `$HOME` are denied.
+
 ## [0.2.1] - 2026-11-30
 
 Security patch for 0.2.0. Implements LKI format v0.2, flight plan format
