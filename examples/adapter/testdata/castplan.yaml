@@ -1,0 +1,345 @@
+cast_plan_version: "0.1"
+quarry: |
+  Migrate JSON config files in ./configs/ to YAML.
+  Create one .yaml per .json with identical structure.
+  Delete the .json files after successful migration.
+  Commit the result with message "Migrate configs to YAML".
+bird: claude-sonnet-5-5
+falconer: scott@playgroundlogic.co
+cedar_policies:
+  safety_floor: |
+    // Safety: commits only to repositories within principal's working_dir
+    forbid (
+      principal,
+      action == Lki::Action::"StateMutation::Write::Git",
+      resource
+    )
+    when {
+      !resource.working_dir_rooted
+    };
+
+    // Safety: no commits during in-progress git operations
+    forbid (
+      principal,
+      action == Lki::Action::"StateMutation::Write::Git",
+      resource
+    )
+    when {
+      resource.has_in_progress_operation
+    };
+
+    // Safety: no commits in detached HEAD state
+    forbid (
+      principal,
+      action == Lki::Action::"StateMutation::Write::Git",
+      resource
+    )
+    when {
+      resource.is_detached_head
+    };
+
+    // Safety: no spawning of system-critical tools by default
+    forbid (
+      principal,
+      action == Lki::Action::"Process::Spawn",
+      resource
+    )
+    when {
+      resource.is_system_critical
+    };
+
+    // Safety: implementation_detail filesystem operations restricted to working_dir
+    // (catches edge case where someone manages to inject system-path into the
+    // .git path expansion)
+    forbid (
+      principal,
+      action == Lki::Action::"Filesystem::Read",
+      resource
+    )
+    when {
+      context.purpose == "implementation_detail" &&
+      resource.is_system_path
+    };
+
+    forbid (
+      principal,
+      action == Lki::Action::"Filesystem::Write",
+      resource
+    )
+    when {
+      context.purpose == "implementation_detail" &&
+      resource.is_system_path
+    };
+  baselines:
+    commit_changes: |
+      // Baseline policies for commit_changes@2.0.0
+
+      // Baseline: agents may read git internals when committing (implementation_detail)
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Read",
+        resource
+      )
+      when {
+        context.intent_name == "commit_changes" &&
+        context.purpose == "implementation_detail" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+
+      // Baseline: agents may write to .git internals when committing
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Write",
+        resource
+      )
+      when {
+        context.intent_name == "commit_changes" &&
+        context.purpose == "implementation_detail" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+
+      // Baseline: agents may spawn git as part of commit_changes
+      permit (
+        principal,
+        action == Lki::Action::"Process::Spawn",
+        resource
+      )
+      when {
+        resource == Lki::Tool::"git" &&
+        context.intent_name == "commit_changes" &&
+        context.uid_required == "current"
+      };
+
+      // Baseline: agents may commit to repositories in their working dir
+      permit (
+        principal,
+        action == Lki::Action::"StateMutation::Write::Git",
+        resource
+      )
+      when {
+        context.intent_name == "commit_changes" &&
+        context.operation == "commit" &&
+        context.purpose == "user_facing" &&
+        resource.working_dir_rooted &&
+        !resource.is_detached_head &&
+        !resource.has_in_progress_operation
+      };
+    grep_files: |
+      // Baseline policies for grep_files@2.0.0
+
+      // Baseline: agents may read files for grep_files within their working directory
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Read",
+        resource
+      )
+      when {
+        context.intent_name == "grep_files" &&
+        context.purpose == "user_facing" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+    list_directory: |
+      // Baseline policies for list_directory@2.0.0
+
+      // Baseline: agents may read files for list_directory within their working directory
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Read",
+        resource
+      )
+      when {
+        context.intent_name == "list_directory" &&
+        context.purpose == "user_facing" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+    read_file: |
+      // Baseline policies for read_file@2.0.0
+
+      // Baseline: agents may read files for read_file within their working directory
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Read",
+        resource
+      )
+      when {
+        context.intent_name == "read_file" &&
+        context.purpose == "user_facing" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+    remove_files: |
+      // Baseline policies for remove_files@2.0.0
+
+      // Baseline: agents may delete files for remove_files
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Delete",
+        resource
+      )
+      when {
+        context.intent_name == "remove_files" &&
+        context.purpose == "user_facing" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+    write_file: |
+      // Baseline policies for write_file@2.0.0
+
+      // Baseline: agents may write write_file output to their working directory
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Write",
+        resource
+      )
+      when {
+        context.intent_name == "write_file" &&
+        context.purpose == "user_facing" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+
+      // Baseline: agents may write to .git internals when committing
+      permit (
+        principal,
+        action == Lki::Action::"Filesystem::Write",
+        resource
+      )
+      when {
+        context.intent_name == "write_file" &&
+        context.purpose == "implementation_detail" &&
+        resource.is_within_working_dir &&
+        !resource.is_system_path
+      };
+
+      // Baseline: agents may spawn mv as part of write_file
+      permit (
+        principal,
+        action == Lki::Action::"Process::Spawn",
+        resource
+      )
+      when {
+        resource == Lki::Tool::"mv" &&
+        context.intent_name == "write_file" &&
+        context.uid_required == "current"
+      };
+
+      // Baseline: agents may spawn mktemp as part of write_file
+      permit (
+        principal,
+        action == Lki::Action::"Process::Spawn",
+        resource
+      )
+      when {
+        resource == Lki::Tool::"mktemp" &&
+        context.intent_name == "write_file" &&
+        context.uid_required == "current"
+      };
+
+      // Baseline: agents may spawn mkdir as part of write_file
+      permit (
+        principal,
+        action == Lki::Action::"Process::Spawn",
+        resource
+      )
+      when {
+        resource == Lki::Tool::"mkdir" &&
+        context.intent_name == "write_file" &&
+        context.uid_required == "current"
+      };
+
+      // Baseline: agents may spawn chmod as part of write_file
+      permit (
+        principal,
+        action == Lki::Action::"Process::Spawn",
+        resource
+      )
+      when {
+        resource == Lki::Tool::"chmod" &&
+        context.intent_name == "write_file" &&
+        context.uid_required == "current"
+      };
+
+      // Baseline: agents may spawn sync as part of write_file
+      permit (
+        principal,
+        action == Lki::Action::"Process::Spawn",
+        resource
+      )
+      when {
+        resource == Lki::Tool::"sync" &&
+        context.intent_name == "write_file" &&
+        context.uid_required == "current"
+      };
+  tenant_template: |
+    // Flight-plan-derived tenant restrictions
+    // Compiled from: cmd/flightplan-compile/testdata/example1_json_to_yaml.yaml
+
+    // Restrict all filesystem operations to the declared workspace
+    // workspace: /home/scott/src/configs-demo
+    forbid (
+      principal,
+      action in [Lki::Action::"Filesystem::Read", Lki::Action::"Filesystem::Write",
+                 Lki::Action::"Filesystem::Delete", Lki::Action::"Filesystem::Execute"],
+      resource
+    )
+    when {
+      !resource.is_within_working_dir
+    };
+
+    // Token budget bound (runtime enforces; Cedar records the limit)
+    // token_budget: 50 cents
+
+    // Git branch restriction
+    forbid (
+      principal,
+      action == Lki::Action::"StateMutation::Write::Git",
+      resource
+    )
+    when {
+      resource.current_branch != "main"
+    };
+runtime:
+  timeout_ms: 600000
+  stoop_limit: 50
+  cost_limit_units: 50
+  cost_limit_resource: cents
+recall:
+  abort_on_thwarted_stoop: any
+  abort_on_budget_exhausted: true
+  abort_on_timeout: true
+  abort_on_explicit_recall: true
+success_criteria:
+  - All .json files in ./configs/ have corresponding .yaml versions
+  - Original .json files are removed
+  - Exactly one git commit was made
+compiled_from:
+  flight_plan_sha256: b9dc869466c79e1bfe4d7bb6c4dfe3e3d59b2e3ed97f4cde1cf73833ae7e797f
+  compiler_version: dev
+  compiled_at: "2026-12-01T03:33:16Z"
+allowed_intents:
+  - intent: commit_changes
+    intent_version: 2.0.0
+    reason_included: capability_satisfied_by_scope
+  - intent: grep_files
+    intent_version: 2.0.0
+    reason_included: capability_satisfied_by_scope
+  - intent: list_directory
+    intent_version: 2.0.0
+    reason_included: capability_satisfied_by_scope
+  - intent: read_file
+    intent_version: 2.0.0
+    reason_included: capability_satisfied_by_scope
+  - intent: remove_files
+    intent_version: 2.0.0
+    reason_included: capability_satisfied_by_scope
+  - intent: write_file
+    intent_version: 2.0.0
+    reason_included: capability_satisfied_by_scope
+omitted_intents:
+  - intent: fetch_url
+    intent_version: 2.0.0
+    reason_omitted: network outbound not permitted (scope.network is deny or no matching outbound.permit rule)

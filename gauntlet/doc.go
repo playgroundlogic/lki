@@ -8,6 +8,12 @@
 //	ReportUsage(*Session, Usage) → (RecallReason, error)
 //	EndSession(*Session, RecallReason) → (SessionSummary, error)
 //
+// Sessions take a compiled cast plan (LoadPlan or ParsePlan) and an
+// Executor: NewResolverExecutor for real execution, NewStubExecutor for
+// tests, or the framework's own implementation. Every type the contract
+// uses is exported here; examples/adapter is a separate module that builds
+// against this package alone.
+//
 // Any agent framework integrates with LKI by:
 //  1. Translating ToolManifest into the framework's native tool format
 //  2. Routing tool invocations through Stoop
