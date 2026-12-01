@@ -45,6 +45,11 @@ type SessionConfig struct {
 	// every quill entry as a "model:<id>" principal label, next to the
 	// plan's "bird:<id>". Leave empty if the agent is not an LLM.
 	Model string
+
+	// PreviousLog is the quill log this session continues, for a guard
+	// session segmented by ending and restarting it. The new log's chain
+	// starts from that log's last entry. Format 0.3 sessions only.
+	PreviousLog string
 }
 
 // Session is a live LKI session. Obtain from StartSession; use with Stoop.
@@ -179,13 +184,14 @@ func StartSession(cfg SessionConfig) (*Session, error) {
 	}
 
 	c, err := cast.NewCast(cfg.Plan.p, cast.Config{
-		CastID:   cfg.CastID,
-		SpecsDir: cfg.SpecsDir,
-		QuillDir: cfg.QuillDir,
-		Executor: internalExecutor(cfg.Executor),
-		Now:      cfg.Now,
-		Verbose:  cfg.Verbose,
-		Model:    cfg.Model,
+		CastID:      cfg.CastID,
+		SpecsDir:    cfg.SpecsDir,
+		QuillDir:    cfg.QuillDir,
+		Executor:    internalExecutor(cfg.Executor),
+		Now:         cfg.Now,
+		Verbose:     cfg.Verbose,
+		Model:       cfg.Model,
+		PreviousLog: cfg.PreviousLog,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("StartSession: %w", err)

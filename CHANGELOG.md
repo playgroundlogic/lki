@@ -11,6 +11,12 @@ implements.
 ## [Unreleased]
 
 ### Added
+- Audit schema 0.3 for format 0.3 sessions (#159).
+  - Entries carry `session_mode` and a `prev_entry_id` hash chain, and the summary records `entry_count`.
+  - Allowed stoops write a decision entry, fsynced before the command runs, then an `execution` entry. A failed write fails the stoop, so nothing runs unaudited.
+  - `quill.VerifyChain` and `gauntlet quills --verify` report `ok`, `incomplete`, `broken` (with the line) or `unchained`.
+  - Guard sessions can continue a previous log (`SessionConfig.PreviousLog`), and the chain carries across.
+  - Format 0.2 sessions write schema 0.2 entries, byte-identical to before.
 - `internal/grammar`, the reference parser for the v0.3 grammars (`design/v0.3-grammar.md`). It covers expressions, with type checking, enum literals and fail-closed evaluation; strict interpolation templates, with `{{ }}` escapes and partial interpolation; uniform `cases:`; and `parameter_mapping` `for_each` iteration. It has positioned errors, has no dependency, and is fuzz-tested. No v0.2 code path uses it. (#151)
 
 ### Changed

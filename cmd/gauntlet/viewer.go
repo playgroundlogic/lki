@@ -18,6 +18,7 @@ func runQuills(args []string) {
 	quillDir := fs.String("quill-dir", ".lki/quills", "Quill log directory")
 	jsonFlag := fs.Bool("json", false, "Output raw JSONL (one JSON object per line)")
 	verboseFlag := fs.Bool("verbose", false, "Show full Chapter 10 quill detail per stoop")
+	verifyFlag := fs.Bool("verify", false, "Verify entry IDs and the hash chain (audit schema 0.3) instead of rendering")
 
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: gauntlet quills [flags]\n\n")
@@ -34,6 +35,28 @@ func runQuills(args []string) {
 	}
 
 	path := fmt.Sprintf("%s/%s.jsonl", *quillDir, *castIDFlag)
+	if *verifyFlag {
+		rep, err := quill.VerifyChain(path)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "gauntlet: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("%s: %s (%d entries)", path, rep.Status, rep.Entries)
+		if rep.Continues != "" {
+			fmt.Printf(", continues %s", rep.Continues)
+		}
+		if rep.Reason != "" {
+			if rep.BrokenAt > 0 {
+				fmt.Printf("; line %d", rep.BrokenAt)
+			}
+			fmt.Printf(": %s", rep.Reason)
+		}
+		fmt.Println()
+		if rep.Status == "broken" || rep.Status == "incomplete" {
+			os.Exit(1)
+		}
+		return
+	}
 	entries, err := quill.ReadAll(path)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gauntlet: %v\n", err)
