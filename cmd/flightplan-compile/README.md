@@ -28,11 +28,17 @@ flightplan-compile [flags] <flight-plan.yaml>
 
 Flags:
   --specs-dir=<path>   LKI specs directory (default: ./specs/cli)
-  --output=<path>      Output file (default: stdout)
+  --output=<path>      File to write the compiled cast plan to (default: stdout)
   --format=yaml|json   Output format (default: yaml)
   --strict             Treat warnings as errors
   --version            Print compiler version and exit
 ```
+
+`--output` and the workspace are different things. `--output` only chooses
+where the compiled cast plan file is written. The directory the agent works
+in is `scope.workspace` in the flight plan, which the compiler bakes into the
+cast plan's Cedar policies. Writing `--output /tmp/workspace` doesn't make
+`/tmp/workspace` the agent's workspace.
 
 ## Output: cast plan
 

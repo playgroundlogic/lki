@@ -23,14 +23,16 @@ import (
 func main() {
 	fs := flag.NewFlagSet("flightplan-compile", flag.ExitOnError)
 	specsDir := fs.String("specs-dir", "", "LKI specs directory (default: ./specs/cli)")
-	output := fs.String("output", "", "Output file (default: stdout)")
+	output := fs.String("output", "", "File to write the compiled cast plan to (default: stdout). Not the agent's workspace: that is scope.workspace in the flight plan")
 	format := fs.String("format", "yaml", "Output format: yaml or json")
 	strict := fs.Bool("strict", false, "Treat warnings as errors")
 	showVersion := fs.Bool("version", false, "Print version and exit")
 
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: flightplan-compile [flags] <flight-plan.yaml>\n\n")
-		fmt.Fprintf(os.Stderr, "Compiles an LKI flight plan to a cast plan.\n\n")
+		fmt.Fprintf(os.Stderr, "Compiles an LKI flight plan to a cast plan.\n")
+		fmt.Fprintf(os.Stderr, "--output only chooses where the cast plan file is written. The agent's\n")
+		fmt.Fprintf(os.Stderr, "workspace comes from scope.workspace in the flight plan.\n\n")
 		fmt.Fprintf(os.Stderr, "Flags:\n")
 		fs.PrintDefaults()
 	}
