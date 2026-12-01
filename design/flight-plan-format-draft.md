@@ -281,9 +281,35 @@ review. Future v0.2 may add automated verification.
 
 **`abort_on.thwarted_stoop`** — what to do when Cedar denies an
 agent action. `any` (terminate on any thwart) or `first` (terminate
-on the first thwart, regardless of category) are equivalent today;
-list-of-rules allows fine-grained policy (e.g., "abort on network
-thwarts but warn-and-continue on filesystem thwarts").
+on the first thwart, regardless of category) are equivalent today.
+A list of rules gives finer control, for example "abort on network
+thwarts but continue on filesystem thwarts":
+
+```yaml
+abort_on:
+  thwarted_stoop:
+    - match: "Network::*"
+      then: abort
+    - match: "Filesystem::*"
+      then: continue
+```
+
+- `match` names the Cedar action of a denied request. It is an exact
+  action (`Filesystem::Write`), a category prefix (`Network::*`), or
+  `*` for any action. A trailing `::*` is the only wildcard.
+- `then` is `abort` (recall the cast with `thwarted_stoop`) or
+  `continue` (record the thwart and let the agent carry on).
+- Rules are checked in order. The first rule that matches any of the
+  stoop's denied actions decides.
+- A thwart that no rule matches aborts. A refusal nobody anticipated
+  therefore still stops the cast, and so does one refused before
+  policy evaluation (for example, an unknown intent).
+- Malformed rules fail compilation: a missing or unknown key, `then`
+  other than `abort`/`continue`, a `match` that isn't an action name,
+  or an empty list.
+- A list whose rules can never abort (only `continue`, or a `*`
+  catch-all `continue` ahead of every `abort`) doesn't count toward
+  the "at least one abort condition" check.
 
 **`abort_on.budget_exhausted`** — abort when any budget axis is
 exhausted. Default true.

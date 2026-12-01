@@ -166,7 +166,8 @@ func validateRecall(fp *FlightPlan) []ValidationIssue {
 	budgetEx := fp.Recall.AbortOn.BudgetExhausted == nil || *fp.Recall.AbortOn.BudgetExhausted
 	timeout := fp.Recall.AbortOn.Timeout == nil || *fp.Recall.AbortOn.Timeout
 	explicit := fp.Recall.AbortOn.Explicit == nil || *fp.Recall.AbortOn.Explicit
-	thwarted := fp.Recall.AbortOn.ThwartedStoop.Value != "" || len(fp.Recall.AbortOn.ThwartedStoop.Rules) > 0
+	ts := fp.Recall.AbortOn.ThwartedStoop
+	thwarted := ts.Value != "" || (len(ts.Rules) > 0 && rulesCanAbort(ts.Rules))
 
 	if !budgetEx && !timeout && !explicit && !thwarted {
 		issues = append(issues, errIssue("recall.abort_on",
