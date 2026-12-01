@@ -83,7 +83,8 @@ recalls the cast before its next stoop.
 
 The resolver executes authorized intents in the cast workspace.
 The agent receives tool results and execution errors, and quills record
-policy decisions and execution outcomes.
+policy decisions and execution outcomes. Each command runs inside the
+execution sandbox described in the [gauntlet README](../gauntlet/README.md#execution-sandbox).
 
 ## The LLM seam
 

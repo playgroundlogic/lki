@@ -3,6 +3,7 @@ package resolver
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/playgroundlogic/lki/internal/intentstub"
@@ -29,6 +30,9 @@ type Resolver struct {
 	WorkspaceDir string
 	// Timeout is the per-stoop execution timeout. Default: DefaultTimeout.
 	Timeout time.Duration
+	// Sandbox selects execution sandboxing (sandbox.go). Empty means
+	// DefaultSandboxMode(), which reads LKI_SANDBOX and defaults to auto.
+	Sandbox SandboxMode
 	// specs is the loaded spec cache (populated on first use).
 	specs map[string]*spec.Spec
 }
@@ -99,6 +103,13 @@ func (r *Resolver) execute(intentName string, params map[string]any) (intentstub
 		}, nil
 	}
 	cmd.ToolVersion = sel.ToolVersion
+
+	// Execution sandbox (F-051)
+	cmd, cleanup, err := r.sandbox(s, cmd)
+	if err != nil {
+		return intentstub.Result{Error: err}, nil
+	}
+	defer cleanup()
 
 	// Stage 10: Execution
 	timeout := r.Timeout
@@ -271,4 +282,32 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n]
+}
+
+// sandbox wraps cmd in the execution sandbox according to r.Sandbox. The
+// returned cleanup removes the stoop's private temp directory.
+func (r *Resolver) sandbox(s *spec.Spec, cmd *ResolvedCommand) (*ResolvedCommand, func(), error) {
+	mode := r.Sandbox
+	if mode == "" {
+		mode = DefaultSandboxMode()
+	}
+	if mode == SandboxOff {
+		return cmd, func() {}, nil
+	}
+	tmp, err := os.MkdirTemp("", "lki-stoop-")
+	if err != nil {
+		return nil, nil, fmt.Errorf("sandbox: temp dir: %w", err)
+	}
+	cleanup := func() { _ = os.RemoveAll(tmp) }
+	wrapped, why := sandboxCommand(cmd, PolicyFor(s, r.WorkspaceDir, cmd.ExecPath, tmp))
+	if wrapped == nil {
+		cleanup()
+		if mode == SandboxRequire {
+			return nil, nil, fmt.Errorf("sandbox_unavailable: %s (LKI_SANDBOX=require)", why)
+		}
+		cmd.SandboxNote = "unsandboxed: " + why
+		return cmd, func() {}, nil
+	}
+	wrapped.Env = withEnv(wrapped.Env, "TMPDIR", realPath(tmp))
+	return wrapped, cleanup, nil
 }
