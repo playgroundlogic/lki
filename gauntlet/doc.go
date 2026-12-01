@@ -1,4 +1,5 @@
-// Package gauntlet exposes Surface A — the LKI agent integration contract.
+// Package gauntlet exposes Surface A — the LKI agent integration contract,
+// specified in contract/v0.1/INTEGRATION_CONTRACT.md.
 //
 // Surface A is five operations:
 //
@@ -8,8 +9,9 @@
 //	ReportUsage(*Session, Usage) → (RecallReason, error)
 //	EndSession(*Session, RecallReason) → (SessionSummary, error)
 //
-// Sessions take a compiled cast plan (LoadPlan or ParsePlan) and an
-// Executor: NewResolverExecutor for real execution, NewStubExecutor for
+// Sessions take a compiled plan (LoadPlan or ParsePlan): a cast plan for a
+// bounded cast, or a guard plan for an always-on guard session. They also
+// take an Executor: NewResolverExecutor for real execution, NewStubExecutor for
 // tests, or the framework's own implementation. Every type the contract
 // uses is exported here; examples/adapter is a separate module that builds
 // against this package alone.
@@ -22,8 +24,8 @@
 //  4. Honoring the Recalled session status and budget recalls
 //  5. Calling EndSession when the cast is done
 //
-// Session 3's Model-1 host-drives path (internal/cast.Run with ScriptedAgent)
-// remains available as an internal testing seam. Surface A is the published
+// The host-drives path (internal/cast.Run with a scripted agent, used by
+// gauntlet cast) is an internal testing seam. Surface A is the published
 // contract for external frameworks.
 //
 // This package is the public surface of the lki module for framework adapters.

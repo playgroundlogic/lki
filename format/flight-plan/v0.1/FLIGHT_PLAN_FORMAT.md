@@ -367,7 +367,8 @@ metadata:
 
 ### Guard plans
 
-A guard plan configures guard mode (see the integration contract): an
+A guard plan configures guard mode (see the
+[integration contract](../../../contract/v0.1/INTEGRATION_CONTRACT.md)): an
 always-on session in which every tool call is
 policy-checked and quilled, with no bounded cast. It is a flight plan
 with only the versioning fields, `falconer`, an optional `bird` and
