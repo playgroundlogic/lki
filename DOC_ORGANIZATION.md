@@ -19,6 +19,7 @@ versioning and immutability:
 **Versioned and immutable** (per the discipline in CLAUDE.md):
 - `format/v0.<n>/` — format specifications
 - `format/flight-plan/v0.<n>/` — flight plan format specifications
+- `contract/v0.<n>/` — the agent integration contract (Surface A)
 - `specs/cli/<intent>/v<N>.0.0.yaml` — intent specs
 - `projections/<intent>/v<N>.0.0/` — Cedar projections from those specs
 - `types/v0.<n>/` — shared type catalog (currently placeholder)
@@ -102,23 +103,21 @@ can target. Lives in `design/` as a `-draft.md` or
 `-<feature>.md`. Has clear structure, defined scope, explicit
 deferrals. Revisable based on implementation feedback.
 
-Example: `design/agent-integration-contract-draft.md` is the
-structured proposal the gauntlet's Surface A was built against. Still
-revisable.
-
 Example: `design/v0.3-compute-breach-handling.md` is the structured
 design for one v0.3 feature, ready to inform format spec writing
 when v0.3 design begins formally.
 
 **Stage 3: Contractual artifact.** Lives in the versioned immutable
-directories: `format/`, `specs/`, `projections/`, `types/`,
-`registries/`. Subject to the immutability discipline.
+directories: `format/`, `contract/`, `specs/`, `projections/`,
+`types/`, `registries/`. Subject to the immutability discipline.
 
 Example: `format/v0.2/LKI_FORMAT.md` is the v0.2 format spec. Frozen.
 
 Example: `format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md` graduated
 from `design/flight-plan-format-draft.md` once the compiler and runtime
 had exercised it. The draft remains as a pointer so old links resolve.
+`contract/v0.1/INTEGRATION_CONTRACT.md` graduated the same way from
+`design/agent-integration-contract-draft.md`.
 
 The transition from Stage 2 to Stage 3 is "graduation" — it happens
 when:
