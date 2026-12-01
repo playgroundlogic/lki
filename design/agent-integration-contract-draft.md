@@ -555,5 +555,5 @@ versioned contract document ([#59](https://github.com/playgroundlogic/lki/issues
 ## Cross-references
 
 - [F-050 (#11)](https://github.com/playgroundlogic/lki/issues/11) — the finding this elaborates; [F-039 (#26)](https://github.com/playgroundlogic/lki/issues/26) — the policy-engine sibling
-- [flight-plan-format-draft.md](flight-plan-format-draft.md) — cast mode consumes flight plans / cast plans
+- [FLIGHT_PLAN_FORMAT.md](../format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md) — cast mode consumes flight plans / cast plans
 - [../CLAUDE.md](../CLAUDE.md) — companion-projects section needs updating per Q5

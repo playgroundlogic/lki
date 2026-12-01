@@ -123,6 +123,7 @@ func Compile(fp *FlightPlan, cfg CompileConfig) (*CastPlan, error) {
 		SuccessCriteria: fp.Recall.SuccessCriteria,
 		Metadata:        fp.Metadata,
 		CompiledFrom: CompiledFrom{
+			FlightPlanVersion: flightPlanVersionOrDefault(fp.FlightPlanVersion),
 			FlightPlanSHA256:  fp.SHA256(),
 			CompilerVersion:   cfg.CompilerVersion,
 			CompiledAt:        time.Now().UTC().Format(time.RFC3339),
@@ -336,4 +337,13 @@ func buildCastRecall(fp *FlightPlan) CastRecall {
 	}
 
 	return r
+}
+
+// flightPlanVersionOrDefault is the declared flight plan format version,
+// or "0.1" (the default Validate warns about) when none is declared.
+func flightPlanVersionOrDefault(v string) string {
+	if v == "" {
+		return "0.1"
+	}
+	return v
 }

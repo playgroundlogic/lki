@@ -19,12 +19,12 @@ type MatchResult struct {
 // when in doubt, the spec does NOT fit (safer to deny than to permit
 // something not explicitly authorized).
 //
-// Matching rules per design/flight-plan-format-draft.md §scope:
+// Matching rules per format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md §scope:
 //
 //	Filesystem (read/write/delete/execute):
 //	  Satisfied when scope.workspace is declared. The workspace grants
 //	  all filesystem operations on files within the workspace path tree.
-//	  (design/flight-plan-format-draft.md: "The agent may read, write,
+//	  (format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md: "The agent may read, write,
 //	  delete, and execute files within this path and its descendants.")
 //
 //	Network (outbound):
@@ -47,7 +47,7 @@ type MatchResult struct {
 //	Compute:
 //	  Always satisfied. Compute capabilities are bounded at runtime via
 //	  budget; the flight plan does not need to explicitly permit them.
-//	  (design/flight-plan-format-draft.md §budget)
+//	  (format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md §budget)
 //
 //	AccessGrant:
 //	  Treated as filesystem-equivalent: satisfied when workspace is declared
@@ -58,7 +58,7 @@ func MatchSpec(s *spec.Spec, fp *FlightPlan) MatchResult {
 	// Check each capability category. If any is unsatisfied, omit the spec.
 
 	// ── Filesystem ────────────────────────────────────────────────────────────
-	// design/flight-plan-format-draft.md §workspace:
+	// format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md §workspace:
 	// workspace grants read, write, delete, execute on all paths within it.
 	if len(cap.Filesystem) > 0 && fp.Scope.Workspace == "" {
 		return MatchResult{
@@ -81,7 +81,7 @@ func MatchSpec(s *spec.Spec, fp *FlightPlan) MatchResult {
 	}
 
 	// ── Network ───────────────────────────────────────────────────────────────
-	// design/flight-plan-format-draft.md §network: default deny.
+	// format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md §network: default deny.
 	// A network capability is satisfied only if an explicit permit matches
 	// or the default is permit_all.
 	if len(cap.Network) > 0 {
@@ -103,7 +103,7 @@ func MatchSpec(s *spec.Spec, fp *FlightPlan) MatchResult {
 	}
 
 	// ── Process ───────────────────────────────────────────────────────────────
-	// design/flight-plan-format-draft.md §process: default deny.
+	// format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md §process: default deny.
 	// Exception: if a spec has both state_mutation.git and process.spawn(git),
 	// the git scope subsumes the process.spawn — the spec is included when
 	// scope.git is declared, even without explicit scope.process.
@@ -120,7 +120,7 @@ func MatchSpec(s *spec.Spec, fp *FlightPlan) MatchResult {
 	}
 
 	// ── StateMutation ─────────────────────────────────────────────────────────
-	// design/flight-plan-format-draft.md §git: scope.git required for
+	// format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md §git: scope.git required for
 	// StateMutation::Write::Git capabilities.
 	if len(cap.StateMutation) > 0 {
 		for i, smCap := range cap.StateMutation {
@@ -199,7 +199,7 @@ func networkCapSatisfied(netCap spec.NetworkCapability, fp *FlightPlan) bool {
 //     the process.spawn(git) is considered subsumed by the git scope.
 //     The operator grants "use git for commits" via scope.git, not by
 //     separately permitting the git process. (Chapter 7.4 process
-//     capability; design/flight-plan-format-draft.md §process)
+//     capability; format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md §process)
 //
 //  2. Filesystem-implementation exception: if a process.spawn has
 //     purpose: implementation_detail AND the spec also declares

@@ -1,7 +1,7 @@
 package flightplan
 
 // FlightPlan is the parsed and validated content of a flight plan YAML file.
-// Field names match the YAML keys in design/flight-plan-format-draft.md.
+// Field names match the YAML keys in format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md.
 type FlightPlan struct {
 	// Versioning
 	FlightPlanVersion  string `yaml:"flight_plan_version"`
@@ -35,7 +35,7 @@ type FlightPlan struct {
 }
 
 // Scope declares which resources the agent may touch.
-// design/flight-plan-format-draft.md §scope
+// format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md §scope
 type Scope struct {
 	// Workspace is the root filesystem path the agent may operate within.
 	// Grants read, write, delete, and execute on all files under this path,
@@ -122,7 +122,7 @@ type StateMutationScope struct {
 }
 
 // Budget declares resource limits for the cast.
-// design/flight-plan-format-draft.md §budget
+// format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md §budget
 type Budget struct {
 	// Duration is the maximum wall-clock time for the cast.
 	// Parsed duration string: "10m", "1h30m", "PT5M", etc.
@@ -148,7 +148,7 @@ type ParsedBudget struct {
 }
 
 // Recall declares conditions for terminating the cast.
-// design/flight-plan-format-draft.md §recall
+// format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md §recall
 type Recall struct {
 	SuccessCriteria []string `yaml:"success_criteria,omitempty"`
 	AbortOn         AbortOn  `yaml:"abort_on"`
@@ -184,7 +184,7 @@ type Metadata struct {
 
 // CastPlan is the output of the compiler — the internal representation
 // the gauntlet runtime eventually consumes.
-// design/flight-plan-format-draft.md §compilation-contract
+// format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md §compilation-contract
 type CastPlan struct {
 	CastPlanVersion string `yaml:"cast_plan_version" json:"cast_plan_version"`
 
@@ -247,9 +247,12 @@ type CastRecall struct {
 
 // CompiledFrom records the provenance of the cast plan.
 type CompiledFrom struct {
-	FlightPlanSHA256 string `yaml:"flight_plan_sha256" json:"flight_plan_sha256"`
-	CompilerVersion  string `yaml:"compiler_version"   json:"compiler_version"`
-	CompiledAt       string `yaml:"compiled_at"        json:"compiled_at"`
+	// FlightPlanVersion is the flight plan format the source was compiled
+	// as (format/flight-plan/v<version>/).
+	FlightPlanVersion string `yaml:"flight_plan_version" json:"flight_plan_version"`
+	FlightPlanSHA256  string `yaml:"flight_plan_sha256" json:"flight_plan_sha256"`
+	CompilerVersion   string `yaml:"compiler_version"   json:"compiler_version"`
+	CompiledAt        string `yaml:"compiled_at"        json:"compiled_at"`
 	// WorkspaceOverride is set when the compiler replaced scope.workspace
 	// (flightplan-compile --workspace); the source hash doesn't cover it.
 	WorkspaceOverride string `yaml:"workspace_override,omitempty" json:"workspace_override,omitempty"`

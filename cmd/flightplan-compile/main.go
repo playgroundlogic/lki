@@ -4,7 +4,7 @@
 // that the gauntlet runtime can execute. It is a pure transformation:
 // no external services, no Cedar evaluation, no agent invocation.
 //
-// The flight plan format is specified in design/flight-plan-format-draft.md.
+// The flight plan format is specified in format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md.
 // The cast plan format is specified in the "Compilation contract" section
 // of that document.
 package main

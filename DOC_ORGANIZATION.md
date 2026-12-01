@@ -18,6 +18,7 @@ versioning and immutability:
 
 **Versioned and immutable** (per the discipline in CLAUDE.md):
 - `format/v0.<n>/` — format specifications
+- `format/flight-plan/v0.<n>/` — flight plan format specifications
 - `specs/cli/<intent>/v<N>.0.0.yaml` — intent specs
 - `projections/<intent>/v<N>.0.0/` — Cedar projections from those specs
 - `types/v0.<n>/` — shared type catalog (currently placeholder)
@@ -60,7 +61,8 @@ format version, making it easy to see what v0.3 will include.
 
 **Cross-version design** (concept work that may span versions):
 - `<feature-name>-format-draft.md` — formalized spec proposal not yet
-  ready for `format/` (e.g. `flight-plan-format-draft.md`)
+  ready for `format/` (e.g. `flight-plan-format-draft.md`, which
+  graduated to `format/flight-plan/v0.1/` and is now a pointer)
 - `<feature-name>-<artifact-type>.md` — other working documents tied
   to a feature area
 
@@ -100,8 +102,9 @@ can target. Lives in `design/` as a `-draft.md` or
 `-<feature>.md`. Has clear structure, defined scope, explicit
 deferrals. Revisable based on implementation feedback.
 
-Example: `design/flight-plan-format-draft.md` is the structured
-proposal a compiler implementation can target. Still revisable.
+Example: `design/agent-integration-contract-draft.md` is the
+structured proposal the gauntlet's Surface A was built against. Still
+revisable.
 
 Example: `design/v0.3-compute-breach-handling.md` is the structured
 design for one v0.3 feature, ready to inform format spec writing
@@ -112,6 +115,10 @@ directories: `format/`, `specs/`, `projections/`, `types/`,
 `registries/`. Subject to the immutability discipline.
 
 Example: `format/v0.2/LKI_FORMAT.md` is the v0.2 format spec. Frozen.
+
+Example: `format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md` graduated
+from `design/flight-plan-format-draft.md` once the compiler and runtime
+had exercised it. The draft remains as a pointer so old links resolve.
 
 The transition from Stage 2 to Stage 3 is "graduation" — it happens
 when:

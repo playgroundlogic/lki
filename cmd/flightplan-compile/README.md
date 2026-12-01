@@ -5,9 +5,8 @@ Compile an LKI flight plan to a cast plan.
 ## What this tool does
 
 Given a flight plan YAML file (conforming to the v0.1 flight plan format
-in `design/flight-plan-format-draft.md`) and a directory of LKI v0.2 specs,
-produce a **cast plan** — the internal structure the gauntlet runtime
-eventually executes.
+in [format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md](../../format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md)) and a directory of LKI v0.2 specs,
+produce a **cast plan**, the document the gauntlet runtime executes.
 
 The compiler:
 1. Parses and validates the flight plan
