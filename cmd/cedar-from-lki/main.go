@@ -62,7 +62,12 @@ func main() {
 func run(specsDir, outDir, targetVersion string) error {
 	// LoadDir skips files with unsupported lki_version (ErrUnsupportedFormatVersion)
 	// and returns only specs the v0.2 parser can handle.
-	allSpecs, err := spec.LoadDir(specsDir)
+	allSpecs, skipped, err := spec.LoadDirReport(specsDir)
+	for _, sk := range skipped {
+		if !sk.KnownOlder() {
+			fmt.Fprintf(os.Stderr, "cedar-from-lki: warning: %s: lki_version %q is not supported; no projection generated\n", sk.Path, sk.Version)
+		}
+	}
 	if err != nil {
 		return fmt.Errorf("load specs: %w", err)
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/playgroundlogic/lki/internal/version"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/playgroundlogic/lki/internal/spec"
 	"github.com/playgroundlogic/lki/internal/validate"
@@ -54,49 +55,17 @@ func main() {
 		Strict:          *strict,
 	}
 
-	var allIssues validate.Issues
-	var fileCount int
-
-	for _, arg := range args {
-		info, err := os.Stat(arg)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "lki-validate: %v\n", err)
-			os.Exit(1)
-		}
-
-		var paths []string
-		if info.IsDir() {
-			paths = collectSpecFiles(arg)
-		} else {
-			paths = []string{arg}
-		}
-
-		for _, path := range paths {
-			s, loadErr := spec.LoadFile(path)
-			if loadErr != nil {
-				// Skip unsupported format versions silently (v1.0.0 specs in a v0.2 directory).
-				if errors.Is(loadErr, spec.ErrUnsupportedFormatVersion) {
-					continue
-				}
-				allIssues = append(allIssues, validate.Issue{
-					Severity: validate.Error,
-					File:     path,
-					Section:  "Chapter 3",
-					Message:  fmt.Sprintf("failed to parse: %v", loadErr),
-				})
-				fileCount++
-				continue
-			}
-			fileCount++
-			issues := validate.Validate(s, cfg)
-			allIssues = append(allIssues, issues...)
-		}
+	res, err := checkPaths(args, cfg)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "lki-validate: %v\n", err)
+		os.Exit(1)
 	}
+	allIssues := res.issues
 
 	if *jsonMode {
-		emitJSON(allIssues, fileCount)
+		emitJSON(allIssues, res.fileCount, res.skippedOlder)
 	} else {
-		emitText(allIssues, fileCount)
+		emitText(allIssues, res.fileCount, res.skippedOlder)
 	}
 
 	// Exit code: 1 if any errors, or if --strict and any warnings
@@ -109,9 +78,74 @@ func main() {
 	}
 }
 
-func emitText(issues validate.Issues, fileCount int) {
+// checkResult is what checkPaths found.
+type checkResult struct {
+	issues       validate.Issues
+	fileCount    int // files loaded (or that failed to parse)
+	skippedOlder int // files skipped in a directory walk for a known-older lki_version
+}
+
+// checkPaths validates each argument: a spec file or a directory of specs.
+// A file named explicitly with an unsupported lki_version is an error. In a
+// directory walk, known-older versions are counted and skipped, and any
+// other unsupported version is a warning.
+func checkPaths(args []string, cfg validate.Config) (checkResult, error) {
+	var res checkResult
+	for _, arg := range args {
+		info, err := os.Stat(arg)
+		if err != nil {
+			return res, err
+		}
+		explicit := !info.IsDir()
+		paths := []string{arg}
+		if !explicit {
+			paths = collectSpecFiles(arg)
+		}
+
+		for _, path := range paths {
+			s, loadErr := spec.LoadFile(path)
+			if loadErr != nil {
+				var uv *spec.UnsupportedVersionError
+				if errors.As(loadErr, &uv) {
+					supported := strings.Join(spec.SupportedFormatVersions, ", ")
+					msg := fmt.Sprintf("lki_version %q is not supported by this lki-validate (supported: %s)", uv.Version, supported)
+					if uv.Version == "(missing)" {
+						msg = fmt.Sprintf("lki_version is missing (supported: %s)", supported)
+					}
+					switch {
+					case explicit:
+						res.issues = append(res.issues, validate.Issue{Severity: validate.Error, File: path, Section: "Chapter 2", Message: msg})
+						res.fileCount++
+					case uv.Version != "(missing)" && spec.IsKnownOlderFormatVersion(uv.Version):
+						res.skippedOlder++
+					default:
+						res.issues = append(res.issues, validate.Issue{Severity: validate.Warning, File: path, Section: "Chapter 2", Message: msg + "; file skipped"})
+					}
+					continue
+				}
+				res.issues = append(res.issues, validate.Issue{
+					Severity: validate.Error,
+					File:     path,
+					Section:  "Chapter 3",
+					Message:  fmt.Sprintf("failed to parse: %v", loadErr),
+				})
+				res.fileCount++
+				continue
+			}
+			res.fileCount++
+			res.issues = append(res.issues, validate.Validate(s, cfg)...)
+		}
+	}
+	return res, nil
+}
+
+func emitText(issues validate.Issues, fileCount, skippedOlder int) {
 	for _, issue := range issues {
 		fmt.Fprintln(os.Stderr, issue)
+	}
+	if skippedOlder > 0 {
+		fmt.Fprintf(os.Stderr, "lki-validate: skipped %d file(s) with an older lki_version (%s)\n",
+			skippedOlder, strings.Join(spec.KnownOlderFormatVersions, ", "))
 	}
 
 	errors := len(issues.Errors())
@@ -124,7 +158,7 @@ func emitText(issues validate.Issues, fileCount int) {
 	}
 }
 
-func emitJSON(issues validate.Issues, fileCount int) {
+func emitJSON(issues validate.Issues, fileCount, skippedOlder int) {
 	type jsonIssue struct {
 		Severity string `json:"severity"`
 		File     string `json:"file,omitempty"`
@@ -134,10 +168,11 @@ func emitJSON(issues validate.Issues, fileCount int) {
 		Message  string `json:"message"`
 	}
 	type output struct {
-		FileCount int         `json:"file_count"`
-		Errors    int         `json:"errors"`
-		Warnings  int         `json:"warnings"`
-		Issues    []jsonIssue `json:"issues"`
+		FileCount    int         `json:"file_count"`
+		SkippedOlder int         `json:"skipped_older_versions"`
+		Errors       int         `json:"errors"`
+		Warnings     int         `json:"warnings"`
+		Issues       []jsonIssue `json:"issues"`
 	}
 
 	var jsonIssues []jsonIssue
@@ -156,10 +191,11 @@ func emitJSON(issues validate.Issues, fileCount int) {
 	}
 
 	out := output{
-		FileCount: fileCount,
-		Errors:    len(issues.Errors()),
-		Warnings:  len(issues.Warnings()),
-		Issues:    jsonIssues,
+		FileCount:    fileCount,
+		SkippedOlder: skippedOlder,
+		Errors:       len(issues.Errors()),
+		Warnings:     len(issues.Warnings()),
+		Issues:       jsonIssues,
 	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
