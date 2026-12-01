@@ -13,6 +13,10 @@ import (
 type Writer struct {
 	path string
 	f    *os.File
+	// chain mode (schema 0.3): link each entry to the last and fsync.
+	chain bool
+	last  string
+	count int
 }
 
 // NewWriter opens (or creates) the quill log file at the given path.
@@ -31,6 +35,9 @@ func NewWriter(path string) (*Writer, error) {
 // Write appends one quill entry to the log.
 // It computes entry_id before writing if not already set.
 func (w *Writer) Write(e *Entry) error {
+	if w.chain && e.PrevEntryID == "" && w.last != "" {
+		e.PrevEntryID = w.last
+	}
 	if e.EntryID == "" {
 		id, err := EntryID(e)
 		if err != nil {
@@ -42,8 +49,18 @@ func (w *Writer) Write(e *Entry) error {
 	if err != nil {
 		return fmt.Errorf("quill: marshal entry: %w", err)
 	}
-	_, err = fmt.Fprintf(w.f, "%s\n", data)
-	return err
+	if _, err := fmt.Fprintf(w.f, "%s\n", data); err != nil {
+		return err
+	}
+	if w.chain {
+		// A chained entry counts as written only once it is on disk.
+		if err := w.f.Sync(); err != nil {
+			return fmt.Errorf("quill: sync %s: %w", w.path, err)
+		}
+		w.last = e.EntryID
+		w.count++
+	}
+	return nil
 }
 
 // Close flushes and closes the quill log.
@@ -82,6 +99,9 @@ func (e *Entry) sessionTag() string {
 //	cast/8f2a3b4c stoop/03 Filesystem::Write /path/to/file   ALLOW   4ms
 //	cast/8f2a3b4c stoop/08 Network::Outbound api.example.com:443/https   THWART   policy: no-network-permitted
 func SummaryLine(e *Entry) string {
+	if e.EntryType == "execution" && e.Execution != nil {
+		return fmt.Sprintf("%s stoop/%02d executed   %s   %dms", e.sessionTag(), e.StoopNumber, e.Execution.Result, e.Execution.DurationMS)
+	}
 	// Build the resource/target description
 	target := ""
 	if len(e.PDPDecisions) > 0 {

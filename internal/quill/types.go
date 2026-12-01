@@ -15,6 +15,15 @@ type Entry struct {
 	CastID      string `json:"cast_id,omitempty"` // empty for guard sessions (#56)
 	StoopNumber int    `json:"stoop_number"`
 
+	// Schema 0.3 (design/v0.3-audit-schema.md). All optional, so schema
+	// 0.2 entries hash exactly as before.
+	SessionMode string         `json:"session_mode,omitempty"` // "cast" | "guard"
+	Segment     *SegmentRecord `json:"segment,omitempty"`      // on the first entry of a continuing guard log
+	PrevEntryID string         `json:"prev_entry_id,omitempty"`
+	// DecisionEntryID links an "execution" entry to the decision entry
+	// written before the command ran.
+	DecisionEntryID string `json:"decision_entry_id,omitempty"`
+
 	// Principal
 	Principal PrincipalRecord `json:"principal"`
 
@@ -41,7 +50,7 @@ type Entry struct {
 	Execution *ExecutionRecord `json:"execution,omitempty"`
 
 	// EntryType distinguishes normal entries from correction entries (10.3)
-	EntryType string `json:"entry_type,omitempty"` // "" | "correction" | "cast_summary"
+	EntryType string `json:"entry_type,omitempty"` // "" | "correction" | "cast_summary" | "execution" (schema 0.3)
 
 	// For cast_summary entries
 	CastSummary *CastSummaryRecord `json:"cast_summary,omitempty"`
@@ -118,6 +127,16 @@ type CastSummaryRecord struct {
 	DurationMS     int64  `json:"duration_ms"`
 	// Usage is the LLM usage the agent reported, with the cast budget.
 	Usage *UsageRecord `json:"usage,omitempty"`
+	// EntryCount (schema 0.3) is the number of entries in the log,
+	// including this summary, so truncation of the log is detectable.
+	EntryCount int `json:"entry_count,omitempty"`
+}
+
+// SegmentRecord marks a log that continues an earlier one (a guard
+// session segmented by ending and restarting the session).
+type SegmentRecord struct {
+	Index       int    `json:"index"`
+	PreviousLog string `json:"previous_log,omitempty"`
 }
 
 // UsageRecord records reported LLM usage against the cast budget.

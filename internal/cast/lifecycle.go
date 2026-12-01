@@ -97,11 +97,27 @@ func NewCast(plan *flightplan.CastPlan, cfg Config) (*Cast, error) {
 
 	// Open quill log
 	quillPath := filepath.Join(cfg.QuillDir, cfg.CastID+".jsonl")
-	qw, err := quill.NewWriter(quillPath)
+	var qw *quill.Writer
+	if c.chained() {
+		qw, err = quill.NewChainWriter(quillPath)
+	} else {
+		qw, err = quill.NewWriter(quillPath)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("NewCast: open quill log: %w", err)
 	}
 	c.quillWriter = qw
+	if cfg.PreviousLog != "" {
+		if !c.chained() {
+			return nil, fmt.Errorf("NewCast: PreviousLog needs a format 0.3 session (audit schema 0.3)")
+		}
+		index, last, err := quill.PreviousSegment(cfg.PreviousLog)
+		if err != nil {
+			return nil, fmt.Errorf("NewCast: previous log %s: %w", cfg.PreviousLog, err)
+		}
+		qw.SetPrevious(last)
+		c.segment = &quill.SegmentRecord{Index: index + 1, PreviousLog: quill.SegmentName(cfg.PreviousLog)}
+	}
 	c.clearRecall()
 
 	return c, nil
@@ -144,7 +160,9 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 	if !ok {
 		thwartReason := "unknown intent: " + toolName
 		e := c.buildThwartEntry(c.stoopCounter, toolName, params, nil, thwartReason, start)
-		c.emitQuill(e)
+		if err := c.emitQuill(e); err != nil && c.chained() {
+			return StoopResult{}, "", err
+		}
 		if c.cfg.Verbose {
 			fmt.Println(quill.SummaryLine(e))
 		}
@@ -157,7 +175,8 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 
 	if failures := resolver.CheckRawPathConstraints(intentSpec, params); len(failures) != 0 {
 		validation := resolver.ValidationResult{Errors: failures}
-		return c.rejectRequest(toolName, params, validation.Error(), start), "", nil
+		r, err := c.rejectRequest(toolName, params, validation.Error(), start)
+		return r, "", err
 	}
 
 	// Canonicalize FilePath parameters ONCE, before both policy evaluation and
@@ -173,7 +192,8 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 	if err != nil {
 		var rej *RequestError
 		if errors.As(err, &rej) {
-			return c.rejectRequest(toolName, params, rej.Reason, start), "", nil
+			r, err := c.rejectRequest(toolName, params, rej.Reason, start)
+			return r, "", err
 		}
 		return StoopResult{}, "", fmt.Errorf("buildPDPQueries(%s): %w", toolName, err)
 	}
@@ -186,7 +206,9 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 	if !allAllow {
 		c.thwartedStoops++
 		e := c.buildThwartEntry(c.stoopCounter, toolName, params, evaluated, "", start)
-		c.emitQuill(e)
+		if err := c.emitQuill(e); err != nil && c.chained() {
+			return StoopResult{}, "", err
+		}
 
 		thwartReason := "Cedar Deny"
 		var thwartPolicies []string
@@ -213,12 +235,34 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 	}
 
 	c.allowedStoops++
+	var decision *quill.Entry
+	if c.chained() {
+		// Schema 0.3: record the decision before anything runs; if it
+		// can't be written, the command doesn't run.
+		decision = c.buildDecisionEntry(c.stoopCounter, toolName, params, evaluated)
+		decision.ObservedState = observedState(evaluated)
+		if err := c.emitQuill(decision); err != nil {
+			return StoopResult{}, "", fmt.Errorf("audit write failed; stoop not executed: %w", err)
+		}
+	}
 	execResult := c.cfg.Executor.Execute(toolName, params)
 	end := c.cfg.Now()
 
-	e := c.buildAllowEntry(c.stoopCounter, toolName, params, evaluated, execResult, start, end)
-	e.ObservedState = observedState(evaluated)
-	c.emitQuill(e)
+	var e *quill.Entry
+	if c.chained() {
+		e = c.baseEntry(c.stoopCounter, toolName, params)
+		e.EntryType = "execution"
+		e.IntentOutcome = "Allow"
+		e.DecisionEntryID = decision.EntryID
+		e.Execution = executionRecord(execResult, start, end)
+		if err := c.emitQuill(e); err != nil {
+			return StoopResult{}, "", fmt.Errorf("audit write failed after execution: %w", err)
+		}
+	} else {
+		e = c.buildAllowEntry(c.stoopCounter, toolName, params, evaluated, execResult, start, end)
+		e.ObservedState = observedState(evaluated)
+		c.emitQuill(e)
+	}
 
 	if c.cfg.Verbose {
 		fmt.Println(quill.SummaryLine(e))
@@ -237,13 +281,15 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 	}, recall, nil
 }
 
-func (c *Cast) rejectRequest(toolName string, params map[string]any, reason string, start time.Time) StoopResult {
+func (c *Cast) rejectRequest(toolName string, params map[string]any, reason string, start time.Time) (StoopResult, error) {
 	e := c.buildRejectEntry(c.stoopCounter, toolName, params, reason, start)
-	c.emitQuill(e)
+	if err := c.emitQuill(e); err != nil && c.chained() {
+		return StoopResult{}, err
+	}
 	if c.cfg.Verbose {
 		fmt.Println(quill.SummaryLine(e))
 	}
-	return StoopResult{Rejected: true, RejectReason: reason, QuillEntry: e}
+	return StoopResult{Rejected: true, RejectReason: reason, QuillEntry: e}, nil
 }
 
 // ReportUsage adds one model turn's usage to the cast total and checks it
@@ -552,25 +598,37 @@ func planWorkingDir(plan *flightplan.CastPlan) string {
 // ── Quill entry builders ─────────────────────────────────────────────────────
 
 func (c *Cast) buildAllowEntry(stoop int, toolName string, params map[string]any, queries []PDPQuery, execResult intentstub.Result, start, end time.Time) *quill.Entry {
-	e := c.baseEntry(stoop, toolName, params)
-	e.IntentOutcome = "Allow"
+	e := c.buildDecisionEntry(stoop, toolName, params, queries)
+	e.Execution = executionRecord(execResult, start, end)
+	return e
+}
 
-	for _, q := range queries {
-		e.PDPDecisions = append(e.PDPDecisions, queryToDecisionRecord(q))
-	}
-
-	e.Execution = &quill.ExecutionRecord{
+// executionRecord is the Chapter 10.6 execution sub-record.
+func executionRecord(execResult intentstub.Result, start, end time.Time) *quill.ExecutionRecord {
+	r := &quill.ExecutionRecord{
 		StartedAt:   quill.NowFrom(start),
 		CompletedAt: quill.NowFrom(end),
 		DurationMS:  end.Sub(start).Milliseconds() + execResult.DurationMS,
 		Result:      "success",
 	}
 	if execResult.Error != nil {
-		e.Execution.Result = "failure"
-		e.Execution.Error = &quill.ExecutionError{
+		r.Result = "failure"
+		r.Error = &quill.ExecutionError{
 			Type:    "tool_invocation_failure",
 			Message: execResult.Error.Error(),
 		}
+	}
+	return r
+}
+
+// buildDecisionEntry records an allowed stoop's policy decision, without
+// its execution.
+func (c *Cast) buildDecisionEntry(stoop int, toolName string, params map[string]any, queries []PDPQuery) *quill.Entry {
+	e := c.baseEntry(stoop, toolName, params)
+	e.IntentOutcome = "Allow"
+
+	for _, q := range queries {
+		e.PDPDecisions = append(e.PDPDecisions, queryToDecisionRecord(q))
 	}
 
 	for _, q := range queries {
@@ -650,8 +708,20 @@ func (c *Cast) intentVersion(intentName string) string {
 	return "unknown"
 }
 
-func (c *Cast) emitQuill(e *quill.Entry) {
-	c.quillWriter.Write(e)
+// emitQuill writes e. Schema 0.3 entries carry the session mode, and the
+// first one of a continuing log carries its segment. The error matters
+// only to chained (format 0.3) sessions, which fail closed on it.
+func (c *Cast) emitQuill(e *quill.Entry) error {
+	if c.chained() {
+		e.SessionMode = "cast"
+		if c.guard() {
+			e.SessionMode = "guard"
+		}
+		if c.segment != nil {
+			e.Segment, c.segment = c.segment, nil
+		}
+	}
+	return c.quillWriter.Write(e)
 }
 
 func (c *Cast) emitCastSummary(reason RecallReason) {
@@ -676,7 +746,10 @@ func (c *Cast) emitCastSummary(reason RecallReason) {
 			Usage:          c.usageRecord(),
 		},
 	}
-	c.quillWriter.Write(e)
+	if c.chained() {
+		e.CastSummary.EntryCount = c.quillWriter.Count() + 1
+	}
+	c.emitQuill(e)
 	if c.cfg.Verbose {
 		fmt.Println(quill.SummaryLine(e))
 	}
@@ -825,7 +898,13 @@ func (c *Cast) usageRecord() *quill.UsageRecord {
 // given LKI format. Format 0.2 sessions write audit schema 0.2.
 func auditSchemaVersion(format string) string {
 	switch format {
+	case "0.3":
+		return "0.3"
 	default:
 		return "0.2"
 	}
 }
+
+// chained reports whether the session writes audit schema 0.3: a hash
+// chained log whose writes fail closed.
+func (c *Cast) chained() bool { return auditSchemaVersion(c.formatVersion) == "0.3" }

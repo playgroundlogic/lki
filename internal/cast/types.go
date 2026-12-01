@@ -58,6 +58,11 @@ type Config struct {
 	// declared "bird:<id>", so the audit trail shows both. Empty for
 	// scripted agents.
 	Model string
+
+	// PreviousLog names the quill log this session continues (a guard
+	// session segmented by ending and restarting). Its last entry starts
+	// this log's chain. Format 0.3 sessions only.
+	PreviousLog string
 }
 
 // Usage is LLM consumption for one or more model turns, reported by the
@@ -86,6 +91,8 @@ type Cast struct {
 	specs    map[string]*spec.Spec // keyed by intent name; the versions the plan pins
 	// formatVersion is the LKI format of specs (one per session).
 	formatVersion string
+	// segment is put on the first entry of a log that continues another.
+	segment *quill.SegmentRecord
 
 	id        string
 	startTime time.Time
