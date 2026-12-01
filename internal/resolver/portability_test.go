@@ -52,10 +52,11 @@ func TestSelectImplementation_ListDirectoryMatchesHostFind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	impl, _, _, err := SelectImplementation(s, map[string]any{})
+	sel, err := SelectImplementation(s, map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
+	impl := sel.Impl
 	findPath, lookErr := exec.LookPath("find")
 	gnu := lookErr == nil && exec.Command(findPath, "/", "-maxdepth", "0", "-printf", "").Run() == nil
 	want := "ls"
