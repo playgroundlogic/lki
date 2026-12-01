@@ -48,6 +48,17 @@ plan file's directory, so a plan kept next to its project can say
 records the replacement as `compiled_from.workspace_override`, because
 `flight_plan_sha256` covers the file as written.
 
+## Validation
+
+The compiler runs the draft's validation rules before it writes anything.
+Errors stop the compile; warnings are printed to stderr and the compile
+proceeds, unless `--strict` is set. Some warnings fire on every plan today:
+there is no mews or eyrie registry to check `bird` and `falconer` against,
+so `--strict` refuses every plan until those registries exist. The checks
+that read the disk (the workspace exists, `git.repo` is a repository, the
+git remote a pushing cast needs) run against the machine the compiler runs
+on.
+
 ## Output: cast plan
 
 The cast plan YAML has these top-level sections:

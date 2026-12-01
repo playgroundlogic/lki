@@ -430,24 +430,28 @@ check has a category for fixture-based testing.
 **Reference validation:**
 - `bird` references a known bird (when mews registry exists; warning otherwise)
 - `falconer` references a known principal (when eyrie registry exists; warning otherwise)
-- `scope.workspace` path exists on disk (warning if missing)
-- `scope.git.repo` is a git repository
-- Tools referenced in `scope.process.permit` exist in tool registry
+- `scope.workspace` path exists on disk (warning if missing; error if it isn't a directory)
+- `scope.git.repo` (default: the workspace) is inside a git repository (warning if the path is missing, so a plan can be compiled before its workspace is created; error otherwise)
+- Tools referenced in `scope.process.permit` exist in tool registry (warning while the registry has no entries)
 
 **Coherence validation:**
 - `recall.abort_on` has at least one true condition
 - `scope.mode: read_only` doesn't appear together with `scope.git`
 - `budget` fields parse correctly (units, types)
 - `scope.network.outbound.permit` doesn't include the loopback or link-local addresses (unless explicitly opted in)
-- `git.push: true` requires corresponding `network.outbound.permit` for the git remote
+- `git.push: true` requires corresponding `network.outbound.permit` for the git remote. The compiler reads the remote (`origin`, or the only remote) from the repository's config and requires a permit whose host covers it; a remote on the local filesystem needs none. When the remote can't be read, a declared permit list passes with a warning and an empty one is an error
+- `budget.tokens: unlimited` warns while no tenant policy is available to accept or refuse it
 
 **Capability scope validation:**
-- The declared scope is sufficient for the bird's permitted LKI intents (warning if the bird could need capabilities not declared)
+- The declared scope is sufficient for the bird's permitted LKI intents (warning if the bird could need capabilities not declared). This needs the mews registry to say which intents a bird is permitted; until it exists, the `bird` warning above stands in for it
 - The declared scope doesn't exceed tenant policy limits (when tenant policy is available)
 
 Errors fail compilation. Warnings produce diagnostic output but
 allow compilation to proceed; a `--strict` flag treats warnings as
-errors.
+errors. Until the mews and eyrie registries exist, every plan carries
+the `bird` and `falconer` warnings, so `--strict` refuses every plan;
+that is deliberate, since a strict compile promises every reference
+was checked.
 
 ## Examples
 

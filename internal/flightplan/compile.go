@@ -30,11 +30,13 @@ type CompileConfig struct {
 //  6. Assemble and return the CastPlan
 func Compile(fp *FlightPlan, cfg CompileConfig) (*CastPlan, error) {
 	// Validate the flight plan first
+	var warnings []ValidationIssue
 	if err := Validate(fp); err != nil {
 		ve, ok := err.(*ValidationError)
 		if !ok || ve.HasErrors() || cfg.Strict {
 			return nil, fmt.Errorf("flight plan validation failed: %w", err)
 		}
+		warnings = ve.Issues
 	}
 
 	// Load specs
@@ -113,6 +115,7 @@ func Compile(fp *FlightPlan, cfg CompileConfig) (*CastPlan, error) {
 		},
 		AllowedIntents: allowed,
 		OmittedIntents: omitted,
+		Warnings:       warnings,
 	}
 
 	return plan, nil
