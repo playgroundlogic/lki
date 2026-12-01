@@ -4,7 +4,8 @@
 // agent through the run loop, enforces Cedar policy on every stoop, and emits
 // quill audit log entries.
 //
-// The cast command runs a scripted agent with the LKI resolver.
+// The cast command is a test harness: it runs a scripted agent (no model)
+// with the LKI resolver. lki-agent is the LLM-driven runner (#66).
 package main
 
 import (
@@ -65,7 +66,9 @@ func runCast(args []string) {
 
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: gauntlet cast [flags]\n\n")
-		fmt.Fprintf(os.Stderr, "Execute a cast from a compiled cast plan.\n\n")
+		fmt.Fprintf(os.Stderr, "Execute a scripted cast from a compiled cast plan. This is a test\n")
+		fmt.Fprintf(os.Stderr, "harness: the agent replays --script and calls no model. For an\n")
+		fmt.Fprintf(os.Stderr, "LLM-driven cast, use lki-agent.\n\n")
 		fmt.Fprintf(os.Stderr, "Flags:\n")
 		fs.PrintDefaults()
 	}

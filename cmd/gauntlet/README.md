@@ -18,9 +18,15 @@ gauntlet recall --cast <cast-id>       # Recall a running cast
 
 ## Agent and executor
 
-The CLI reads a predetermined tool-call sequence from `--script`.
-The resolver executes each intent that Cedar allows. For an LLM-driven
-cast, use [`lki-agent`](../lki-agent/).
+`gauntlet cast` is a test harness. It replays a fixed tool-call sequence
+from `--script` (a JSON list of `{"tool_name", "input"}` steps, or
+`{"done": true}`), so a cast is reproducible in CI and in fixtures, and it
+calls no model. The resolver executes each intent that Cedar allows, as
+in a real cast. With no `--script`, the agent finishes at once.
+
+For an LLM-driven cast, use [`lki-agent`](../lki-agent/), which runs the
+model loop through Surface A. The gauntlet CLI won't grow an LLM driver of
+its own; one model loop is enough to maintain.
 
 ## Cast plan
 
