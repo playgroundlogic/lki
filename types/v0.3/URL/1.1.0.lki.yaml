@@ -1,0 +1,21 @@
+lki_registry: "0.3"
+kind: type
+name: URL
+type_version: "1.1.0"
+predecessor: "1.0.0"
+description: An http or https URL, normalized before policy.
+cedar:
+  entity: Lki::Host
+  id: host
+structural_attributes:
+  scheme: {type: string}
+  host:   {type: string, description: "Lowercased host name or address literal"}
+  port:   {type: int, description: "Explicit port, or the scheme default"}
+  path:   {type: string}
+observed_attributes:
+  is_private_address:         {type: bool, since: "1.1.0", description: "The pinned address is loopback, private, CGNAT, link-local or unique-local (F-044)"}
+  is_cloud_metadata_endpoint: {type: bool, since: "1.1.0", description: "The pinned address or host is a known instance-metadata endpoint (F-044)"}
+  is_insecure_scheme:         {type: bool, since: "1.1.0", description: "The scheme is http (F-044)"}
+parse_rules:
+  schemes: [http, https]
+  userinfo: forbidden

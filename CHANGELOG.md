@@ -17,6 +17,11 @@ implements.
   - `quill.VerifyChain` and `gauntlet quills --verify` report `ok`, `incomplete`, `broken` (with the line) or `unchained`.
   - Guard sessions can continue a previous log (`SessionConfig.PreviousLog`), and the chain carries across.
   - Format 0.2 sessions write schema 0.2 entries, byte-identical to before.
+- v0.3 type and tool registries (#156, #78):
+  - `types/v0.3/` has FilePath@1.1.0 and URL@1.1.0, with the new observed attributes, plus Duration, Bytes, Regex, and the GitRepository and Host entities.
+  - `registries/tools/v0.3/tools.lki.yaml` gives each tool's executable, end-of-options support, version probe, and GNU/BSD variants and features.
+  - `internal/types` loads them, rejects unknown fields, and provides a grammar `Env` that resolves attributes and methods through the type files.
+  - `lki-validate` resolves v0.3 specs' type and tool references against the registries (`--registry-dir`, `LKI_REGISTRY_DIR`). v0.2 specs are checked as before.
 - `internal/grammar`, the reference parser for the v0.3 grammars (`design/v0.3-grammar.md`). It covers expressions, with type checking, enum literals and fail-closed evaluation; strict interpolation templates, with `{{ }}` escapes and partial interpolation; uniform `cases:`; and `parameter_mapping` `for_each` iteration. It has positioned errors, has no dependency, and is fuzz-tested. No v0.2 code path uses it. (#151)
 
 ### Changed

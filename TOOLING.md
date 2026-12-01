@@ -43,13 +43,14 @@ lki/
     ├── cast/  pdp/  agent/    # Cast lifecycle; Cedar PDP wrapper; agent interface
     ├── resolver/  intentstub/ # Intent execution (real and stub)
     ├── mcpserver/             # Surface A over MCP stdio; no SDK dependency
+    ├── grammar/               # v0.3 grammars: parse, check, evaluate, render
+    ├── types/                 # v0.3 type and tool registry loader
     └── quill/                 # Audit log entries (Chapter 10)
 ```
 
 Additional internal packages get added as needed by their consumer tools:
 - `internal/grammar` — interpolation and expression parsing (when used)
 - `internal/migrate` — migration logic (when `lki-migrate` is written)
-- `internal/types` — type catalog operations (when extraction justified)
 
 The `internal/` directory is Go convention for packages not intended
 for external import. The format itself is the public interface;

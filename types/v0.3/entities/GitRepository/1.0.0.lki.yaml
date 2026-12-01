@@ -1,0 +1,17 @@
+lki_registry: "0.3"
+kind: entity
+name: GitRepository
+type_version: "1.0.0"
+description: A git working tree, identified by its canonical root.
+cedar:
+  entity: Lki::GitRepository
+  id: canonical_path
+structural_attributes:
+  canonical_path: {type: string}
+observed_attributes:
+  working_dir_rooted:        {type: bool}
+  current_branch:            {type: string}
+  has_uncommitted_changes:   {type: bool}
+  is_detached_head:          {type: bool}
+  has_in_progress_operation: {type: bool}
+  remote_count:              {type: int}

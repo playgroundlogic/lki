@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/playgroundlogic/lki/internal/spec"
+	"github.com/playgroundlogic/lki/internal/types"
 	"github.com/playgroundlogic/lki/internal/validate"
 )
 
@@ -24,6 +25,7 @@ func main() {
 	fs := flag.NewFlagSet("lki-validate", flag.ExitOnError)
 	typeRegistry := fs.String("type-registry", "./types", "Path to types directory")
 	toolRegistry := fs.String("tool-registry", "./registries/tools", "Path to tool registry directory")
+	registryDir := fs.String("registry-dir", "", "Directory holding types/ and registries/ for v0.3+ specs (default: $LKI_REGISTRY_DIR, else the current directory)")
 	strict := fs.Bool("strict", false, "Treat warnings as errors")
 	jsonMode := fs.Bool("json", false, "Output structured JSON")
 
@@ -54,6 +56,12 @@ func main() {
 		ToolRegistryDir: resolveRegistryDir(*toolRegistry),
 		Strict:          *strict,
 	}
+	regs, err := loadRegistries(*registryDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "lki-validate: %v\n", err)
+		os.Exit(1)
+	}
+	cfg.Registries = regs
 
 	res, err := checkPaths(args, cfg)
 	if err != nil {
@@ -228,4 +236,28 @@ func resolveRegistryDir(path string) string {
 		return path
 	}
 	return abs
+}
+
+// loadRegistries loads the type and tool registries of every format that
+// has one (v0.3 and later) under root. A format with no types/v<format>
+// directory is skipped; one that exists but fails to load is an error.
+func loadRegistries(root string) (map[string]*types.Registry, error) {
+	if root == "" {
+		root = os.Getenv(types.RegistryDirEnv)
+	}
+	if root == "" {
+		root = "."
+	}
+	out := map[string]*types.Registry{}
+	for _, format := range []string{"0.3"} {
+		if _, err := os.Stat(filepath.Join(root, "types", "v"+format)); err != nil {
+			continue
+		}
+		reg, err := types.Load(root, format)
+		if err != nil {
+			return nil, err
+		}
+		out[format] = reg
+	}
+	return out, nil
 }

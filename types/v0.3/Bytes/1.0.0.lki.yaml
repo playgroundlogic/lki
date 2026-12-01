@@ -1,0 +1,9 @@
+lki_registry: "0.3"
+kind: type
+name: Bytes
+type_version: "1.0.0"
+description: A size, written as a quantity (10MB, 512KiB).
+structural_attributes:
+  bytes: {type: int}
+parse_rules:
+  units: [B, KB, MB, GB, TB, KiB, MiB, GiB, TiB]

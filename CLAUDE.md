@@ -136,8 +136,8 @@ lki/
 ├── contract/v0.<n>/INTEGRATION_CONTRACT.md # Agent integration contract (Surface A) per version (immutable once shipped)
 ├── specs/cli/<intent>/v<N>.0.0.yaml       # Intent specifications (CLI category), one file per major version
 ├── projections/<intent>/v<N>.0.0/         # Cedar projections: schema.cedarschema, policies.cedar, pdp-query.yaml
-├── types/v0.<n>/                          # Shared type catalog (placeholder; extraction pending)
-├── registries/tools/v0.<n>/               # Tool registry (placeholder; extraction pending)
+├── types/v0.<n>/                          # Shared type catalog (v0.2: placeholder, inlined in code; v0.3: one file per type version)
+├── registries/tools/v0.<n>/               # Tool registry (v0.2: placeholder; v0.3: tools.lki.yaml)
 │
 ├── findings/                              # v0.1.md: closed history; v0.2.md: ID → issue pointer stub
 ├── migrations/v0.<n>-to-v0.<n+1>.md       # Migration guides per format transition
@@ -162,6 +162,8 @@ lki/
     ├── cast/, pdp/, agent/                # Cast lifecycle, Cedar PDP wrapper, agent interface
     ├── resolver/, intentstub/             # Intent execution (real and stub)
     ├── mcpserver/                         # Surface A over MCP stdio (gauntlet mcp)
+    ├── grammar/                           # v0.3 expression, template and cases parser
+    ├── types/                             # v0.3 type and tool registry loader
     └── quill/                             # Audit log entries (Chapter 10)
 ```
 
