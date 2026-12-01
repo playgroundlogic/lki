@@ -166,6 +166,7 @@ declared scope; default-deny for everything else.
 ```yaml
 scope:
   workspace: <FilePath, optional>
+  mode: <read_write | read_only, optional, default: read_write>
   git: <GitScope, optional>
   network: <NetworkScope, optional, default: deny>
   process: <ProcessScope, optional, default: deny>
@@ -176,7 +177,20 @@ scope:
 delete, and execute files within this path and its descendants.
 Equivalent to a Cedar permit on `Filesystem::*` actions where
 `resource.path` satisfies `is_within_working_dir == true` with
-`working_dir == workspace`.
+`working_dir == workspace`. A relative path resolves against the
+directory holding the flight plan file, so a plan kept beside its
+project can say `workspace: .`. The compiler's `--workspace` flag
+replaces the declared path at compile time; the cast plan records the
+replacement in `compiled_from.workspace_override`.
+
+**`mode`** — what the workspace grant covers. `read_write`, the
+default, grants every filesystem operation. `read_only` grants reads
+only: the compiler omits every intent that declares a filesystem
+write, delete or execute capability or a state mutation, and the
+tenant template adds a `forbid` on `Filesystem::Write`,
+`Filesystem::Delete` and `Filesystem::Execute` so the restriction
+holds even against a hand-edited intent list. A `read_only` plan
+can't declare `git`, since a commit writes the repository.
 
 **`git`** — git-specific scope. Compiles to `StateMutation::Write::Git`
 permits and optionally to `Network::Outbound` permits for git remotes.
@@ -394,6 +408,7 @@ compiled_from:
   flight_plan_sha256: <string>
   compiler_version: <string>
   compiled_at: <timestamp>
+  workspace_override: <FilePath, present only when --workspace was used>
 ```
 
 The compiler is deterministic: same flight plan plus same compiler
@@ -409,6 +424,8 @@ check has a category for fixture-based testing.
 - Field types match declared types
 - Enum-typed fields contain valid values
 - `flight_plan_version` and `requires_lki_version` declare supported versions
+- `scope.mode` is `read_write` or `read_only`
+- `scope.workspace` and `scope.git.repo` are absolute once relative paths are resolved against the plan file's directory
 
 **Reference validation:**
 - `bird` references a known bird (when mews registry exists; warning otherwise)
@@ -419,6 +436,7 @@ check has a category for fixture-based testing.
 
 **Coherence validation:**
 - `recall.abort_on` has at least one true condition
+- `scope.mode: read_only` doesn't appear together with `scope.git`
 - `budget` fields parse correctly (units, types)
 - `scope.network.outbound.permit` doesn't include the loopback or link-local addresses (unless explicitly opted in)
 - `git.push: true` requires corresponding `network.outbound.permit` for the git remote
@@ -492,6 +510,7 @@ falconer: alice@example.com
 
 scope:
   workspace: /home/alice/src/backend
+  mode: read_only    # reads only; write_file and remove_files are omitted
   network: deny
   # No git scope = no commits permitted
   # No process scope = no shell commands

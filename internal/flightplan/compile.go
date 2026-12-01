@@ -106,9 +106,10 @@ func Compile(fp *FlightPlan, cfg CompileConfig) (*CastPlan, error) {
 		SuccessCriteria: fp.Recall.SuccessCriteria,
 		Metadata:        fp.Metadata,
 		CompiledFrom: CompiledFrom{
-			FlightPlanSHA256: fp.SHA256(),
-			CompilerVersion:  cfg.CompilerVersion,
-			CompiledAt:       time.Now().UTC().Format(time.RFC3339),
+			FlightPlanSHA256:  fp.SHA256(),
+			CompilerVersion:   cfg.CompilerVersion,
+			CompiledAt:        time.Now().UTC().Format(time.RFC3339),
+			WorkspaceOverride: fp.WorkspaceOverride,
 		},
 		AllowedIntents: allowed,
 		OmittedIntents: omitted,
@@ -178,6 +179,17 @@ when {
 };
 `)
 		b.WriteString("\n")
+		if fp.Scope.Mode == "read_only" {
+			b.WriteString("// scope.mode read_only: no filesystem writes or deletes anywhere\n")
+			b.WriteString(`forbid (
+  principal,
+  action in [Lki::Action::"Filesystem::Write", Lki::Action::"Filesystem::Delete",
+             Lki::Action::"Filesystem::Execute"],
+  resource
+);
+`)
+			b.WriteString("\n")
+		}
 	}
 
 	// Token budget bound (if set)

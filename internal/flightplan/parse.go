@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -46,7 +47,47 @@ func LoadFile(path string) (*FlightPlan, error) {
 	if err != nil {
 		return nil, &ParseError{Path: path, Message: fmt.Sprintf("read: %v", err), Wrapped: err}
 	}
-	return ParseBytes(data, path)
+	fp, err := ParseBytes(data, path)
+	if err != nil {
+		return nil, err
+	}
+	base, err := filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return nil, &ParseError{Path: path, Message: fmt.Sprintf("resolve plan directory: %v", err), Wrapped: err}
+	}
+	fp.ResolvePaths(base)
+	return fp, nil
+}
+
+// ResolvePaths makes a relative scope.workspace and scope.git.repo
+// absolute against base, normally the flight plan file's directory.
+func (fp *FlightPlan) ResolvePaths(base string) {
+	resolve := func(p string) string {
+		if p == "" || filepath.IsAbs(p) {
+			return p
+		}
+		return filepath.Join(base, p)
+	}
+	fp.Scope.Workspace = resolve(fp.Scope.Workspace)
+	if fp.Scope.Git != nil {
+		fp.Scope.Git.Repo = resolve(fp.Scope.Git.Repo)
+	}
+}
+
+// OverrideWorkspace replaces scope.workspace with dir (made absolute).
+// When scope.git.repo named the old workspace, it moves with it.
+func (fp *FlightPlan) OverrideWorkspace(dir string) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	old := fp.Scope.Workspace
+	fp.Scope.Workspace = abs
+	fp.WorkspaceOverride = abs
+	if fp.Scope.Git != nil && (fp.Scope.Git.Repo == old || fp.Scope.Git.Repo == "") {
+		fp.Scope.Git.Repo = abs
+	}
+	return nil
 }
 
 // ParseBytes parses flight plan content from a byte slice.
@@ -96,6 +137,7 @@ type rawFlightPlan struct {
 
 type rawScope struct {
 	Workspace      string               `yaml:"workspace,omitempty"`
+	Mode           string               `yaml:"mode,omitempty"`
 	Git            *GitScope            `yaml:"git,omitempty"`
 	Network        yaml.Node            `yaml:"network,omitempty"` // string "deny" or NetworkScope
 	Process        *ProcessScope        `yaml:"process,omitempty"`
@@ -147,6 +189,7 @@ func (r *rawFlightPlan) toFlightPlan(path string) (*FlightPlan, error) {
 		return nil, &ParseError{Path: path, Message: fmt.Sprintf("scope.network: %v", err), Wrapped: err}
 	}
 	fp.Scope.Workspace = r.Scope.Workspace
+	fp.Scope.Mode = r.Scope.Mode
 	fp.Scope.Git = r.Scope.Git
 	fp.Scope.Process = r.Scope.Process
 	fp.Scope.StateMutations = r.Scope.StateMutations

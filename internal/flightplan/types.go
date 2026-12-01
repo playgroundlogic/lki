@@ -26,15 +26,28 @@ type FlightPlan struct {
 
 	// Path is the file the plan was loaded from. Not serialized.
 	Path string `yaml:"-"`
+
+	// WorkspaceOverride is the directory OverrideWorkspace put in place of
+	// the declared scope.workspace, recorded in the cast plan's
+	// compiled_from because flight_plan_sha256 covers the file as written.
+	// Not serialized.
+	WorkspaceOverride string `yaml:"-"`
 }
 
 // Scope declares which resources the agent may touch.
 // design/flight-plan-format-draft.md §scope
 type Scope struct {
 	// Workspace is the root filesystem path the agent may operate within.
-	// Grants read, write, delete, and execute on all files under this path.
-	// Required for any filesystem capability.
+	// Grants read, write, delete, and execute on all files under this path,
+	// or only read when Mode is "read_only". Required for any filesystem
+	// capability. A relative path resolves against the flight plan file's
+	// directory when the plan is loaded with LoadFile.
 	Workspace string `yaml:"workspace,omitempty"`
+
+	// Mode is "read_write" (the default) or "read_only". A read-only cast
+	// includes only intents whose filesystem capabilities are all reads, and
+	// its policies forbid filesystem writes and deletes.
+	Mode string `yaml:"mode,omitempty"`
 
 	// Git declares git-specific scope. Absent means no commits permitted.
 	Git *GitScope `yaml:"git,omitempty"`
@@ -221,6 +234,9 @@ type CompiledFrom struct {
 	FlightPlanSHA256 string `yaml:"flight_plan_sha256" json:"flight_plan_sha256"`
 	CompilerVersion  string `yaml:"compiler_version"   json:"compiler_version"`
 	CompiledAt       string `yaml:"compiled_at"        json:"compiled_at"`
+	// WorkspaceOverride is set when the compiler replaced scope.workspace
+	// (flightplan-compile --workspace); the source hash doesn't cover it.
+	WorkspaceOverride string `yaml:"workspace_override,omitempty" json:"workspace_override,omitempty"`
 }
 
 // IntentRecord is one entry in allowed_intents or omitted_intents.

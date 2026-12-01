@@ -3,6 +3,7 @@ package flightplan
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -94,6 +95,30 @@ func Validate(fp *FlightPlan) error {
 	if fp.Scope.Workspace == "" && fp.Scope.Git == nil && fp.Scope.Network == nil &&
 		fp.Scope.Process == nil && len(fp.Scope.StateMutations) == 0 {
 		issues = append(issues, errIssue("scope", "scope must declare at least one permitted resource (workspace, git, network, or process)"))
+	}
+
+	// Workspace and repository paths must be absolute once resolved
+	// (LoadFile resolves relative paths against the plan's directory).
+	if fp.Scope.Workspace != "" && !filepath.IsAbs(fp.Scope.Workspace) {
+		issues = append(issues, errIssue("scope.workspace",
+			fmt.Sprintf("workspace %q is relative; load the plan from a file (relative paths resolve against its directory) or pass an absolute path", fp.Scope.Workspace)))
+	}
+	if fp.Scope.Git != nil && fp.Scope.Git.Repo != "" && !filepath.IsAbs(fp.Scope.Git.Repo) {
+		issues = append(issues, errIssue("scope.git.repo",
+			fmt.Sprintf("git.repo %q is relative; load the plan from a file or pass an absolute path", fp.Scope.Git.Repo)))
+	}
+
+	// Workspace mode
+	switch fp.Scope.Mode {
+	case "", "read_write":
+	case "read_only":
+		if fp.Scope.Git != nil {
+			issues = append(issues, errIssue("scope.mode",
+				"a read_only cast can't declare scope.git: a commit writes the repository; remove scope.git or use read_write"))
+		}
+	default:
+		issues = append(issues, errIssue("scope.mode",
+			fmt.Sprintf("mode must be read_only or read_write, got %q", fp.Scope.Mode)))
 	}
 
 	// Version defaults

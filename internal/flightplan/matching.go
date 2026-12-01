@@ -66,6 +66,19 @@ func MatchSpec(s *spec.Spec, fp *FlightPlan) MatchResult {
 			Reason:   "workspace not declared (filesystem capabilities require scope.workspace)",
 		}
 	}
+	if fp.Scope.Mode == "read_only" {
+		for i, f := range cap.Filesystem {
+			if f.Operation != "read" {
+				return MatchResult{
+					Included: false,
+					Reason:   fmt.Sprintf("scope.mode is read_only; filesystem[%d] is a %s", i, f.Operation),
+				}
+			}
+		}
+		if len(cap.StateMutation) > 0 {
+			return MatchResult{Included: false, Reason: "scope.mode is read_only; the intent mutates state"}
+		}
+	}
 
 	// ── Network ───────────────────────────────────────────────────────────────
 	// design/flight-plan-format-draft.md §network: default deny.
