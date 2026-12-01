@@ -30,6 +30,12 @@ import (
 // parameter declarations. When a capability uses interpolation (e.g. {path}),
 // the actual parameter value from the tool call is used.
 func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, castID string) ([]PDPQuery, error) {
+	return buildPDPQueriesWith(s, toolInput, plan, castID, v02Fields{toolInput})
+}
+
+// buildPDPQueriesWith builds the queries using ev to evaluate capability
+// fields: the frozen v0.2 helpers, or internal/semantics for format 0.3.
+func buildPDPQueriesWith(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, castID string, ev fieldEvaluator) ([]PDPQuery, error) {
 	var queries []PDPQuery
 	cap := s.Spec.Capability
 
@@ -65,12 +71,12 @@ func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, 
 			continue // inbound not supported
 		}
 		// Check required_if condition (simplified: skip if there's a condition we can't evaluate)
-		if n.RequiredIf != "" && !evalRequiredIf(n.RequiredIf, toolInput) {
+		if n.RequiredIf != "" && !ev.required(n.RequiredIf) {
 			continue
 		}
 
 		// Resolve host from interpolation or literal
-		host := resolveInterp(n.Host, toolInput)
+		host := ev.interp(n.Host)
 		if host == "" {
 			host = "unknown-host"
 		}
@@ -81,14 +87,14 @@ func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, 
 		}
 
 		// Resolve port
-		portVal := resolveInterp(n.Port, toolInput)
+		portVal := ev.interp(n.Port)
 		port := int64(443) // default
 		if portVal != "" && portVal != "{url.port}" {
 			fmt.Sscanf(portVal, "%d", &port)
 		}
 
 		// Resolve protocol
-		protocol := resolveInterp(n.Protocol, toolInput)
+		protocol := ev.interp(n.Protocol)
 		if protocol == "" || strings.Contains(protocol, "{") {
 			protocol = "https"
 		}
@@ -131,14 +137,17 @@ func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, 
 	// ── Filesystem capabilities ───────────────────────────────────────────
 	fsIdx := 0
 	for _, f := range cap.Filesystem {
-		if f.RequiredIf != "" && !evalRequiredIf(f.RequiredIf, toolInput) {
+		if f.RequiredIf != "" && !ev.required(f.RequiredIf) {
 			continue
 		}
 
 		actionName := filesystemAction(f.Operation)
 
 		// Resolve paths — may be a list or a single interpolation
-		paths := resolveFilePaths(f.Paths, toolInput)
+		paths, err := ev.paths(f.Paths)
+		if err != nil {
+			return nil, err
+		}
 		if len(paths) == 0 {
 			paths = []string{"/unknown"}
 		}
@@ -182,13 +191,13 @@ func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, 
 
 	// ── StateMutation capabilities ────────────────────────────────────────
 	for smIdx, sm := range cap.StateMutation {
-		if sm.RequiredIf != "" && !evalRequiredIf(sm.RequiredIf, toolInput) {
+		if sm.RequiredIf != "" && !ev.required(sm.RequiredIf) {
 			continue
 		}
 
 		if strings.HasPrefix(sm.ResourceType, "GitRepository") {
 			// Resolve resource identifier
-			repoPath := resolveInterp(sm.ResourceIdentifier, toolInput)
+			repoPath := ev.interp(sm.ResourceIdentifier)
 			if repoPath == "" {
 				if v, ok := toolInput["repository_path"].(string); ok {
 					repoPath = v
@@ -265,7 +274,7 @@ func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, 
 		if p.Operation != "spawn" {
 			continue
 		}
-		if p.RequiredIf != "" && !evalRequiredIf(p.RequiredIf, toolInput) {
+		if p.RequiredIf != "" && !ev.required(p.RequiredIf) {
 			continue
 		}
 		// Git spawn subsumed by git scope — skip if there's also a state_mutation.git
@@ -311,6 +320,9 @@ func buildPDPQueries(s *spec.Spec, toolInput map[string]any, plan pdpPrincipal, 
 		_ = procIdx
 	}
 
+	if err := ev.failure(); err != nil {
+		return nil, err
+	}
 	return queries, nil
 }
 

@@ -19,6 +19,9 @@ func specsWithFakeV3(t *testing.T) string {
 	saved := spec.SupportedFormatVersions
 	spec.SupportedFormatVersions = append(append([]string(nil), saved...), "0.3")
 	t.Cleanup(func() { spec.SupportedFormatVersions = saved })
+	// The copy lives outside the repository; point v0.3 sessions at the
+	// repository's registries.
+	t.Setenv("LKI_REGISTRY_DIR", repoRoot(t))
 
 	dst := t.TempDir()
 	src := filepath.Join(repoRoot(t), "specs", "cli")

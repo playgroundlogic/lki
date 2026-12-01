@@ -74,3 +74,40 @@ func TestNamedTypes(t *testing.T) {
 		}
 	}
 }
+
+// #152: v0.3 specs' capability expressions and templates must compile
+// under the strict grammar; the errors are reported per field.
+func TestGrammarV03(t *testing.T) {
+	saved := spec.SupportedFormatVersions
+	spec.SupportedFormatVersions = append(append([]string(nil), saved...), "0.3")
+	t.Cleanup(func() { spec.SupportedFormatVersions = saved })
+	reg, err := types.Load(filepath.Join("..", ".."), "0.3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, _ := os.ReadFile(filepath.Join("..", "..", "specs", "cli", "write_file", "v2.0.0.yaml"))
+	src := strings.Replace(string(v2), `lki_version: "0.2"`, `lki_version: "0.3"`, 1)
+	cfg := Config{Registries: map[string]*types.Registry{"0.3": reg}}
+	grammarErrors := func(body string) []string {
+		p := filepath.Join(t.TempDir(), "s.yaml")
+		os.WriteFile(p, []byte(body), 0o644)
+		s, err := spec.LoadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, iss := range Validate(s, cfg) {
+			if iss.Severity == Error && iss.Section == "Chapter 6" {
+				out = append(out, iss.Message)
+			}
+		}
+		return out
+	}
+	if errs := grammarErrors(src); len(errs) != 0 {
+		t.Errorf("write_file capabilities should compile: %q", errs)
+	}
+	bad := strings.Replace(src, `required_if: "atomic == false"`, `required_if: "atomic = false"`, 1)
+	if errs := grammarErrors(bad); len(errs) != 1 || !strings.Contains(errs[0], `did you mean "=="`) {
+		t.Errorf("bad required_if: %q", errs)
+	}
+}
