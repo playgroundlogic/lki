@@ -42,7 +42,7 @@ func (c *Cast) RecallPath() string { return RecallPath(c.cfg.QuillDir, c.id) }
 // CheckExplicitRecall returns RecallExplicit when the falconer has asked
 // for recall and the plan accepts explicit recall.
 func (c *Cast) CheckExplicitRecall() RecallReason {
-	if !c.plan.Recall.AbortOnExplicitRecall {
+	if c.guard() || !c.plan.Recall.AbortOnExplicitRecall {
 		return ""
 	}
 	if _, err := os.Stat(c.RecallPath()); err == nil {

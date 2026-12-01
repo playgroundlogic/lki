@@ -188,6 +188,11 @@ type Metadata struct {
 type CastPlan struct {
 	CastPlanVersion string `yaml:"cast_plan_version" json:"cast_plan_version"`
 
+	// Mode is "" for a cast, or PlanModeGuard for a guard plan (#56): an
+	// always-on session with policy and audit but no quarry, runtime
+	// limits or recall.
+	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
+
 	Quarry   string `yaml:"quarry"   json:"quarry"`
 	Bird     string `yaml:"bird"     json:"bird"`
 	Falconer string `yaml:"falconer" json:"falconer"`
@@ -210,6 +215,12 @@ type CastPlan struct {
 	// describe the compile, not the cast.
 	Warnings []ValidationIssue `yaml:"-" json:"-"`
 }
+
+// PlanModeGuard marks a compiled guard plan.
+const PlanModeGuard = "guard"
+
+// IsGuard reports whether the plan is a guard plan.
+func (p *CastPlan) IsGuard() bool { return p.Mode == PlanModeGuard }
 
 // CedarPolicies holds all Cedar policy text for the cast.
 type CedarPolicies struct {

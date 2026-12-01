@@ -12,7 +12,7 @@ type Entry struct {
 
 	// Cast/stoop context (not in the Chapter 10 schema per se, but required for
 	// the gauntlet's append-only quill log — F-048 notes this gap)
-	CastID      string `json:"cast_id"`
+	CastID      string `json:"cast_id,omitempty"` // empty for guard sessions (#56)
 	StoopNumber int    `json:"stoop_number"`
 
 	// Principal

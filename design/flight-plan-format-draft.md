@@ -351,6 +351,27 @@ metadata:
   tags: <list<string>, optional>
 ```
 
+### Guard plans
+
+A guard plan configures guard mode (see the integration contract
+draft): an always-on session in which every tool call is
+policy-checked and quilled, with no bounded cast. It is a flight plan
+with only the versioning fields, `falconer`, an optional `bird` and
+`scope`; `quarry`, `budget` and `recall` are errors. Compile it with
+`flightplan-compile --guard`. The output is a cast plan with
+`mode: guard`, no quarry, zero runtime limits and no recall; its Cedar
+policies come from the scope exactly as a cast's do.
+
+```yaml
+flight_plan_version: "0.1"
+requires_lki_version: "0.2"
+falconer: scott@playgroundlogic.co
+scope:
+  workspace: /home/scott/src/configs-demo
+  mode: read_only
+  network: deny
+```
+
 ## Defaults
 
 When a flight plan omits an optional field, the compiler applies

@@ -177,3 +177,16 @@ func TestRecall_StaleControlFileClearedAtStart(t *testing.T) {
 	}
 	c.FinalizeQuill(cast.RecallAgentComplete)
 }
+
+// #56: Run drives casts only; a guard plan has no quarry.
+func TestRun_RefusesGuardPlan(t *testing.T) {
+	plan := compileCastPlan(t, "example1_json_to_yaml.yaml")
+	plan.Mode = flightplan.PlanModeGuard
+	c, err := cast.NewCast(plan, cast.Config{SpecsDir: filepath.Join(repoRoot(t), "specs", "cli"), QuillDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Run(context.Background(), agent.NewScriptedAgent(nil)); err == nil || !strings.Contains(err.Error(), "guard plan") {
+		t.Errorf("Run on a guard plan: %v", err)
+	}
+}

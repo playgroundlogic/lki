@@ -157,8 +157,9 @@ what the framework's adapter must provide.
 
 ```
 StartSession(config) -> Session
-    config carries either a cast plan (cast mode) or a bare policy
-    set (guard mode). Returns a session handle.
+    config carries either a cast plan (cast mode) or a guard plan
+    (guard mode: a flight plan's scope and falconer compiled with
+    flightplan-compile --guard). Returns a session handle.
 
 ToolManifest(session) -> []ToolDefinition
     The LKI intents available in this session, as tool definitions.
@@ -516,11 +517,16 @@ out-of-process agent — same host, sidecar, remote service? Each has
 different trust and latency properties. Likely all three are valid
 deployments; the contract shouldn't assume one.
 
-**Q4.** Guard mode has no flight plan — so where does its policy set
-come from? A bare Cedar policy set? A "standing flight plan" with
-scope but no quarry/budget? Tentative: guard mode takes a scope
-declaration (the `scope` section of a flight plan, without
-quarry/budget/recall). Worth a small design pass.
+**Q4 (resolved, [#56](https://github.com/playgroundlogic/lki/issues/56)).** Guard mode has no flight plan, so where does its
+policy set come from? A guard plan: a flight plan's `scope` and
+`falconer` (optionally `bird`), with no quarry, budget or recall,
+compiled by `flightplan-compile --guard` through the same scope-to-Cedar
+path as a cast, safety floor included. A bare Cedar policy set was
+rejected because it would skip that compilation. A guard session's
+quill entries leave `cast_id` empty and are identified by
+`principal.session_id` and the label `mode:guard`; a framework running
+one indefinitely segments its log by ending the session and starting a
+new one.
 
 **Q5 (resolved).** Framework adapters (LKIAgent, CedarMiddleware,
 and any future equivalents) live in the framework's own repository,

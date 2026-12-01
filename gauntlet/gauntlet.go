@@ -10,10 +10,13 @@ import (
 
 // ── Public types ─────────────────────────────────────────────────────────────
 
-// SessionConfig carries the parameters for StartSession.
-// Cast mode only in this session; guard mode is deferred.
+// SessionConfig carries the parameters for StartSession. The plan decides
+// the mode: a cast plan starts a cast, a guard plan a guard session.
 type SessionConfig struct {
-	// Plan is the compiled cast plan (LoadPlan, ParsePlan). Required.
+	// Plan is the compiled plan (LoadPlan, ParsePlan). Required. A guard
+	// plan (flightplan-compile --guard) starts a guard-mode session: every
+	// stoop is policy-checked and quilled, and the session is never
+	// recalled (no stoop limit, timeout, budget or recall).
 	Plan *Plan
 
 	// SpecsDir is the path to the LKI specs directory (specs/cli/).
@@ -107,6 +110,9 @@ const (
 	// RecallInterrupted: the host process was interrupted on a plan that
 	// doesn't accept explicit recall (abort_on.explicit: false).
 	RecallInterrupted = cast.RecallInterrupted
+	// RecallSessionEnded: a guard session ended. Guard sessions are never
+	// recalled; this is the reason EndSession records by default.
+	RecallSessionEnded = cast.RecallSessionEnded
 )
 
 // StoopOutcome is the result of one Stoop call.
@@ -314,6 +320,9 @@ func EndSession(s *Session, reason RecallReason) (SessionSummary, error) {
 
 	if reason == "" {
 		reason = RecallAgentComplete
+		if s.c.IsGuard() {
+			reason = RecallSessionEnded
+		}
 	}
 	s.c.FinalizeQuill(reason)
 
@@ -344,7 +353,11 @@ func EndSession(s *Session, reason RecallReason) (SessionSummary, error) {
 // abort_on.explicit: false.
 func (s *Session) InterruptReason() RecallReason { return s.c.InterruptReason() }
 
-// CastID returns the session's cast ID.
+// IsGuard reports whether this is a guard-mode session.
+func (s *Session) IsGuard() bool { return s.c.IsGuard() }
+
+// CastID returns the session's cast ID (for a guard session, its session
+// ID; guard quill entries carry it as principal.session_id).
 func (s *Session) CastID() string { return s.c.ID() }
 
 // QuillPath returns the path of the session's quill log.

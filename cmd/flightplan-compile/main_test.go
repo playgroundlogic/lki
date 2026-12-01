@@ -174,3 +174,19 @@ func TestCLI_GitPushWithoutPermitFails(t *testing.T) {
 		t.Errorf("stderr does not name scope.git.push:\n%s", stderr)
 	}
 }
+
+func TestCLI_GuardPlan(t *testing.T) {
+	stdout, stderr, code := runCompiler(t, "guard_workspace.yaml", "--guard")
+	if code != 0 {
+		t.Fatalf("--guard exit code %d\nstderr: %s", code, stderr)
+	}
+	if !strings.Contains(stdout, "mode: guard") || strings.Contains(stdout, "quarry: |") {
+		t.Errorf("guard plan output lacks mode: guard or carries a quarry:\n%s", stdout[:min(len(stdout), 400)])
+	}
+	if _, stderr, code = runCompiler(t, "guard_workspace.yaml"); code == 0 || !strings.Contains(stderr, "quarry is required") {
+		t.Errorf("compiling a guard plan as a cast: code=%d stderr=%s", code, stderr)
+	}
+	if _, stderr, code = runCompiler(t, "example1_json_to_yaml.yaml", "--guard"); code == 0 || !strings.Contains(stderr, "a guard plan has no quarry") {
+		t.Errorf("compiling a cast plan with --guard: code=%d stderr=%s", code, stderr)
+	}
+}

@@ -159,6 +159,9 @@ type RunConfig struct {
 // RunCast is the testable core: starts a gauntlet session, runs the LLM loop,
 // ends the session. Accepts an LLM interface so tests can inject FakeLLM.
 func RunCast(ctx context.Context, plan *gauntlet.Plan, llm LLM, cfg RunConfig) (gauntlet.SessionSummary, error) {
+	if plan.IsGuard() {
+		return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: this is a guard plan, which has no quarry; lki-agent runs casts")
+	}
 	if cfg.Model == "" {
 		cfg.Model = plan.Bird()
 	}
