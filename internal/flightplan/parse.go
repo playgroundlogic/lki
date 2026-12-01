@@ -211,9 +211,27 @@ func parseRecall(raw *rawRecall) (*Recall, error) {
 		}
 		r.AbortOn.ThwartedStoop = ThwartedStoopSpec{Value: val}
 	} else if ts.Kind == yaml.SequenceNode {
-		var rules []string
-		if err := ts.Decode(&rules); err != nil {
-			return nil, fmt.Errorf("abort_on.thwarted_stoop: %v", err)
+		if len(ts.Content) == 0 {
+			return nil, fmt.Errorf("abort_on.thwarted_stoop: the rule list is empty")
+		}
+		var rules []ThwartRule
+		for i, item := range ts.Content {
+			if item.Kind != yaml.MappingNode {
+				return nil, fmt.Errorf("abort_on.thwarted_stoop[%d]: a rule is a mapping with match and then", i)
+			}
+			for k := 0; k+1 < len(item.Content); k += 2 {
+				if key := item.Content[k].Value; key != "match" && key != "then" {
+					return nil, fmt.Errorf("abort_on.thwarted_stoop[%d]: unknown key %q (want match, then)", i, key)
+				}
+			}
+			var rule ThwartRule
+			if err := item.Decode(&rule); err != nil {
+				return nil, fmt.Errorf("abort_on.thwarted_stoop[%d]: %v", i, err)
+			}
+			if err := rule.Validate(); err != nil {
+				return nil, fmt.Errorf("abort_on.thwarted_stoop[%d]: %v", i, err)
+			}
+			rules = append(rules, rule)
 		}
 		r.AbortOn.ThwartedStoop = ThwartedStoopSpec{Rules: rules}
 	} else {

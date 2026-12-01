@@ -156,8 +156,8 @@ type AbortOn struct {
 // ThwartedStoopSpec holds either a string value ("any", "first") or a
 // list of rules. YAML can supply either form.
 type ThwartedStoopSpec struct {
-	Value string   // "any" | "first" | "" (if rules is non-empty)
-	Rules []string // list of rule strings (advanced usage)
+	Value string       // "any" | "first" | "" (if rules is non-empty)
+	Rules []ThwartRule // ordered rules; see ThwartRule
 }
 
 // Metadata is operator-supplied organizational data.

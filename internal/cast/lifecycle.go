@@ -146,7 +146,7 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 			Allowed:      false,
 			ThwartReason: thwartReason,
 			QuillEntry:   e,
-		}, c.checkThwartRecall(), nil
+		}, c.checkThwartRecall(nil), nil
 	}
 
 	if failures := resolver.CheckRawPathConstraints(intentSpec, params); len(failures) != 0 {
@@ -203,7 +203,7 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 			ThwartReason:   thwartReason,
 			ThwartPolicies: thwartPolicies,
 			QuillEntry:     e,
-		}, c.checkThwartRecall(), nil
+		}, c.checkThwartRecall(evaluated), nil
 	}
 
 	c.allowedStoops++
@@ -626,9 +626,24 @@ func (c *Cast) emitCastSummary(reason RecallReason) {
 
 // ── Recall ────────────────────────────────────────────────────────────────────
 
-func (c *Cast) checkThwartRecall() RecallReason {
+// checkThwartRecall decides whether a thwarted stoop recalls the cast.
+// evaluated holds the stoop's PDP queries (nil when the stoop was refused
+// before policy evaluation, for example an unknown intent).
+func (c *Cast) checkThwartRecall(evaluated []PDPQuery) RecallReason {
 	ts := c.plan.Recall.AbortOnThwartedStoop
 	if ts == nil || ts == false {
+		return ""
+	}
+	if rules, ok := flightplan.ThwartRulesFrom(ts); ok {
+		var denied []string
+		for _, q := range evaluated {
+			if !q.Decision.Allowed {
+				denied = append(denied, bareAction(q.Query.Action))
+			}
+		}
+		if flightplan.DecideThwart(rules, denied) == flightplan.ThwartAbort {
+			return RecallThwartedStoop
+		}
 		return ""
 	}
 	switch v := ts.(type) {
@@ -642,6 +657,17 @@ func (c *Cast) checkThwartRecall() RecallReason {
 		}
 	}
 	return ""
+}
+
+// bareAction strips the Cedar entity wrapper: Lki::Action::"Network::Outbound"
+// → Network::Outbound.
+func bareAction(action string) string {
+	if i := strings.LastIndex(action, `"`); i > 0 {
+		if j := strings.LastIndex(action[:i], `"`); j >= 0 {
+			return action[j+1 : i]
+		}
+	}
+	return action
 }
 
 // ── PDP record helpers ────────────────────────────────────────────────────────
