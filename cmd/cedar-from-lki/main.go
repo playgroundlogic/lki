@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/playgroundlogic/lki/internal/version"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,8 +23,8 @@ func main() {
 	fs := flag.NewFlagSet("cedar-from-lki", flag.ExitOnError)
 	outputDir := fs.String("o", "", "Output directory (default: ./projections)")
 	formatVersion := fs.String("format-version", "0.2", "Target format version")
-	checkMode := fs.Bool("check", false, "Verify-only mode; report deviations from committed projections")
-	_ = checkMode // TODO: implement check mode
+	checkMode := fs.Bool("check", false, "Compare the projection with the files in the output directory instead of writing; exit 1 if any differ")
+	diffMode := fs.Bool("diff", false, "Like --check, and print a unified diff for each file that differs")
 
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage: cedar-from-lki [flags] <specs-dir>\n\n")
@@ -53,13 +54,43 @@ func main() {
 		outDir = filepath.Join(".", "projections")
 	}
 
-	if err := run(specsDir, outDir, *formatVersion); err != nil {
+	mode := modeWrite
+	if *checkMode {
+		mode = modeCheck
+	}
+	if *diffMode {
+		mode = modeDiff
+	}
+	differing, err := run(specsDir, outDir, *formatVersion, mode, os.Stdout)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "cedar-from-lki: %v\n", err)
 		os.Exit(1)
 	}
+	if mode != modeWrite {
+		if len(differing) > 0 {
+			fmt.Fprintf(os.Stderr, "cedar-from-lki: %d file(s) differ from the projection:\n", len(differing))
+			for _, f := range differing {
+				fmt.Fprintf(os.Stderr, "  %s\n", f)
+			}
+			os.Exit(1)
+		}
+		fmt.Fprintf(os.Stderr, "cedar-from-lki: projections in %s are up to date\n", outDir)
+	}
 }
 
-func run(specsDir, outDir, targetVersion string) error {
+type runMode int
+
+const (
+	modeWrite runMode = iota // write projection files
+	modeCheck                // compare with files on disk
+	modeDiff                 // compare and print unified diffs
+)
+
+// run projects every spec at targetVersion. In write mode it writes the
+// files under outDir. In check and diff modes it writes nothing and returns
+// the files whose content differs from (or is missing in) outDir; diff mode
+// also prints a unified diff for each to w.
+func run(specsDir, outDir, targetVersion string, mode runMode, w io.Writer) ([]string, error) {
 	// LoadDir skips files with unsupported lki_version (ErrUnsupportedFormatVersion)
 	// and returns only specs the v0.2 parser can handle.
 	allSpecs, skipped, err := spec.LoadDirReport(specsDir)
@@ -69,7 +100,7 @@ func run(specsDir, outDir, targetVersion string) error {
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("load specs: %w", err)
+		return nil, fmt.Errorf("load specs: %w", err)
 	}
 
 	var filtered []*spec.Spec
@@ -80,64 +111,75 @@ func run(specsDir, outDir, targetVersion string) error {
 	}
 
 	if len(filtered) == 0 {
-		return fmt.Errorf("no specs found with lki_version=%q in %s", targetVersion, specsDir)
+		return nil, fmt.Errorf("no specs found with lki_version=%q in %s", targetVersion, specsDir)
 	}
 
 	fmt.Fprintf(os.Stderr, "cedar-from-lki: projecting %d spec(s) at format version %s\n", len(filtered), targetVersion)
 
+	var differing []string
 	for _, s := range filtered {
-		if err := projectSpec(s, outDir); err != nil {
-			return fmt.Errorf("spec %s@%s: %w", s.Spec.Intent, s.Spec.IntentVersion, err)
+		files, err := renderSpec(s, outDir)
+		if err != nil {
+			return nil, fmt.Errorf("spec %s@%s: %w", s.Spec.Intent, s.Spec.IntentVersion, err)
+		}
+		for _, f := range files {
+			if mode == modeWrite {
+				if err := writeFile(f.path, f.content); err != nil {
+					return nil, err
+				}
+				continue
+			}
+			old, err := os.ReadFile(f.path)
+			if err != nil && !os.IsNotExist(err) {
+				return nil, fmt.Errorf("read %s: %w", f.path, err)
+			}
+			if string(old) == f.content {
+				continue
+			}
+			differing = append(differing, f.path)
+			if mode == modeDiff {
+				fmt.Fprint(w, unifiedDiff(f.path+" (committed)", f.path+" (projected)", string(old), f.content))
+			}
+		}
+		if mode == modeWrite {
+			fmt.Fprintf(os.Stderr, "  %s@%s → %s\n", s.Spec.Intent, s.Spec.IntentVersion, filepath.Dir(files[0].path))
 		}
 	}
-
-	return nil
+	return differing, nil
 }
 
-func projectSpec(s *spec.Spec, outDir string) error {
-	// Output directory: <outDir>/<intent>/v<version>/
-	// Strip trailing ".0" pairs per convention: v2.0.0 → directory "v2.0.0"
-	versionDir := "v" + s.Spec.IntentVersion
-	dir := filepath.Join(outDir, s.Spec.Intent, versionDir)
+type renderedFile struct{ path, content string }
 
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return fmt.Errorf("mkdir %s: %w", dir, err)
-	}
+// renderSpec projects one spec into its three files under
+// <outDir>/<intent>/v<version>/, without touching the filesystem.
+func renderSpec(s *spec.Spec, outDir string) ([]renderedFile, error) {
+	dir := filepath.Join(outDir, s.Spec.Intent, "v"+s.Spec.IntentVersion)
 
-	// Schema
 	schema, err := projection.ProjectSchema(s)
 	if err != nil {
-		return fmt.Errorf("project schema: %w", err)
+		return nil, fmt.Errorf("project schema: %w", err)
 	}
-	schemaText := cedar.EmitSchema(schema)
-	if err := writeFile(filepath.Join(dir, "schema.cedarschema"), schemaText); err != nil {
-		return err
-	}
-
-	// Policies
 	ps, err := projection.ProjectPolicies(s)
 	if err != nil {
-		return fmt.Errorf("project policies: %w", err)
+		return nil, fmt.Errorf("project policies: %w", err)
 	}
-	policyText := cedar.EmitPolicies(ps)
-	if err := writeFile(filepath.Join(dir, "policies.cedar"), policyText); err != nil {
-		return err
-	}
+	return []renderedFile{
+		{filepath.Join(dir, "schema.cedarschema"), withNewline(cedar.EmitSchema(schema))},
+		{filepath.Join(dir, "policies.cedar"), withNewline(cedar.EmitPolicies(ps))},
+		{filepath.Join(dir, "pdp-query.yaml"), withNewline(cedar.EmitPDPQuery(schema, ps))},
+	}, nil
+}
 
-	// PDP query examples
-	pdpText := cedar.EmitPDPQuery(schema, ps)
-	if err := writeFile(filepath.Join(dir, "pdp-query.yaml"), pdpText); err != nil {
-		return err
+func withNewline(s string) string {
+	if !strings.HasSuffix(s, "\n") {
+		return s + "\n"
 	}
-
-	fmt.Fprintf(os.Stderr, "  %s@%s → %s\n", s.Spec.Intent, s.Spec.IntentVersion, dir)
-	return nil
+	return s
 }
 
 func writeFile(path, content string) error {
-	// Ensure content ends with a newline
-	if !strings.HasSuffix(content, "\n") {
-		content += "\n"
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return fmt.Errorf("mkdir %s: %w", filepath.Dir(path), err)
 	}
 	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)

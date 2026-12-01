@@ -12,6 +12,7 @@ implements.
 
 ### Added
 - Flight plans: `abort_on.thwarted_stoop` rule lists (`match` a Cedar action, `then: abort | continue`) are defined and enforced. A thwart no rule matches aborts. (#60)
+- `cedar-from-lki --check` exits non-zero when a committed projection differs from what the specs produce, and `--diff` prints the difference. CI runs `--check` on `specs/cli`. (#63)
 
 ### Changed
 - Surface A is usable from other modules. `SessionConfig.Plan` is a public `*gauntlet.Plan` (`LoadPlan`, `ParsePlan`, with `Bird`, `Quarry`, `Falconer`, `Budget` accessors) and `SessionConfig.Executor` is the public `gauntlet.Executor` interface (`ExecResult`, `NewResolverExecutor`, `NewStubExecutor`). `examples/adapter`, a separate module built in CI, drives a session through exported identifiers only. (#55)

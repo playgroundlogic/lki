@@ -41,6 +41,8 @@ jobs:
           go mod tidy -diff
           go vet ./...
           go test ./...
+      - name: projections match the specs
+        run: go run ./cmd/cedar-from-lki --check specs/cli
 
   # Runs the suite with TMPDIR under a directory whose name contains a
   # space.
