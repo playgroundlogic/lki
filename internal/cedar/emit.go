@@ -208,7 +208,7 @@ func EmitPolicies(ps *projection.PolicySet) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "// Cedar policy templates for %s@%s\n", ps.Intent, ps.Version)
-	b.WriteString("// LKI format version: 0.2\n")
+	fmt.Fprintf(&b, "// LKI format version: %s\n", ps.FormatVersion)
 	b.WriteString("// Three-tier structure per Chapter 9.8.\n")
 
 	b.WriteString("\n// ===========================================================================\n")

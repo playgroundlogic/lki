@@ -3,6 +3,8 @@ package validate
 import (
 	"fmt"
 	"strings"
+
+	"github.com/playgroundlogic/lki/internal/spec"
 )
 
 // checkTopLevel validates the top-level structure of the spec.
@@ -11,13 +13,13 @@ func (v *validator) checkTopLevel() Issues {
 	var issues Issues
 	s := v.s
 
-	// Chapter 3: lki_version must be "0.2" (checked by parser; format violation if absent)
+	// Chapter 3: lki_version must be a supported format (checked by parser; format violation if absent)
 	if s.LKIVersion == "" {
 		issues = append(issues, v.err("Chapter 3", "missing required field: lki_version"))
-	} else if s.LKIVersion != "0.2" {
+	} else if !spec.IsSupportedFormatVersion(s.LKIVersion) {
 		// Parser already returns ErrUnsupportedFormatVersion for other versions,
 		// so this case only fires if somehow a different version slips through.
-		issues = append(issues, v.err("Chapter 3", fmt.Sprintf("lki_version %q is not supported by this validator; supported: 0.2", s.LKIVersion)))
+		issues = append(issues, v.err("Chapter 3", fmt.Sprintf("lki_version %q is not supported by this validator; supported: %s", s.LKIVersion, strings.Join(spec.SupportedFormatVersions, ", "))))
 	}
 
 	// Chapter 3: spec.intent must be a non-empty snake_case identifier

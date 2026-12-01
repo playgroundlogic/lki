@@ -42,9 +42,11 @@ type ContextAttrDecl struct {
 type PolicySet struct {
 	Intent  string
 	Version string
-	Floor   []PolicyDecl
-	Base    []PolicyDecl
-	Tenant  []TenantExample
+	// FormatVersion is the spec's lki_version.
+	FormatVersion string
+	Floor         []PolicyDecl
+	Base          []PolicyDecl
+	Tenant        []TenantExample
 }
 
 // PolicyDecl is one active Cedar forbid or permit policy.
