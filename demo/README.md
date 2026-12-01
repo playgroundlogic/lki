@@ -50,14 +50,13 @@ The flight plan declares what the agent may do. The compiler translates it
 into Cedar policies + runtime constraints.
 
 ```bash
-# Edit the workspace path in the flight plan, then compile:
-sed "s|/tmp/lki-demo|$DEMO_WORKSPACE|g" demo/flight-plan.yaml \
-  > /tmp/lki-demo-plan.yaml
-
+# --workspace replaces scope.workspace (and scope.git.repo, which names the
+# same directory) with the demo workspace you just created:
 flightplan-compile \
   --specs-dir $LKI_ROOT/specs/cli \
+  --workspace "$DEMO_WORKSPACE" \
   --output /tmp/lki-demo.cast.yaml \
-  /tmp/lki-demo-plan.yaml
+  demo/flight-plan.yaml
 ```
 
 Expected output:

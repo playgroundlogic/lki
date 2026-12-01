@@ -11,6 +11,7 @@ falconer: alice@example.com
 
 scope:
   workspace: /home/alice/src/backend
+  mode: read_only
   network: deny
   # No git scope = no commits permitted
   # No process scope = no shell commands

@@ -12,7 +12,7 @@ bird: claude-sonnet-5-5
 falconer: scott@playgroundlogic.co
 
 scope:
-  workspace: /tmp/lki-demo  # replaced at compile time; see README
+  workspace: /tmp/lki-demo  # overridden with flightplan-compile --workspace; see README
   git:
     repo: /tmp/lki-demo
     branch: main

@@ -13,6 +13,8 @@ implements.
 ### Added
 - Flight plans: `abort_on.thwarted_stoop` rule lists (`match` a Cedar action, `then: abort | continue`) are defined and enforced. A thwart no rule matches aborts. (#60)
 - `cedar-from-lki --check` exits non-zero when a committed projection differs from what the specs produce, and `--diff` prints the difference. CI runs `--check` on `specs/cli`. (#63)
+- Flight plans: `scope.mode: read_only` limits the workspace to reads. The compiler omits intents that write, delete, execute or mutate state, and the tenant template forbids `Filesystem::Write`, `Filesystem::Delete` and `Filesystem::Execute`. `read_only` with `scope.git` is a validation error. (#10)
+- Flight plans: a relative `scope.workspace` or `scope.git.repo` resolves against the plan file's directory. `flightplan-compile --workspace <dir>` replaces the declared workspace (and a `git.repo` naming the same directory) and records it as `compiled_from.workspace_override`; the demo uses it instead of a `sed` edit. (#15)
 
 ### Changed
 - Surface A is usable from other modules. `SessionConfig.Plan` is a public `*gauntlet.Plan` (`LoadPlan`, `ParsePlan`, with `Bird`, `Quarry`, `Falconer`, `Budget` accessors) and `SessionConfig.Executor` is the public `gauntlet.Executor` interface (`ExecResult`, `NewResolverExecutor`, `NewStubExecutor`). `examples/adapter`, a separate module built in CI, drives a session through exported identifiers only. (#55)

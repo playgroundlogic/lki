@@ -63,17 +63,12 @@ func TestMatchExample1_WorkspaceAndGit(t *testing.T) {
 	}
 }
 
-// TestMatchExample2 verifies matching for Example 2 (workspace only, no git or network).
-// Per the flight plan format draft §workspace, workspace grants all filesystem operations.
-// Therefore read_file, write_file, grep_files, list_directory, remove_files are included.
+// TestMatchExample2 verifies matching for Example 2 (a read_only workspace,
+// no git or network). scope.mode read_only (F-046, #10) admits only intents
+// whose filesystem capabilities are all reads, so read_file, grep_files and
+// list_directory are included and write_file and remove_files are omitted.
 // commit_changes is omitted (requires git scope).
 // fetch_url is omitted (requires network).
-//
-// NOTE: The compiler session brief expected write_file and remove_files to be omitted
-// from Example 2. This contradicts design/flight-plan-format-draft.md which states
-// workspace grants "read, write, delete, and execute". The format draft governs;
-// the brief's expectation reflects an older design. See findings/v0.2.md F-046
-// for this discrepancy.
 func TestMatchExample2_WorkspaceOnly(t *testing.T) {
 	fp, err := flightplan.LoadFile(filepath.Join(testdataDir(t), "example2_readonly.yaml"))
 	if err != nil {
@@ -87,9 +82,9 @@ func TestMatchExample2_WorkspaceOnly(t *testing.T) {
 		{"read_file", true},
 		{"grep_files", true},
 		{"list_directory", true},
-		// workspace grants write/delete per format draft:
-		{"write_file", true},
-		{"remove_files", true},
+		// scope.mode read_only:
+		{"write_file", false},
+		{"remove_files", false},
 		// No git scope:
 		{"commit_changes", false},
 		// No network:

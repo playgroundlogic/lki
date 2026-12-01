@@ -26,6 +26,7 @@ func main() {
 	output := fs.String("output", "", "File to write the compiled cast plan to (default: stdout). Not the agent's workspace: that is scope.workspace in the flight plan")
 	format := fs.String("format", "yaml", "Output format: yaml or json")
 	strict := fs.Bool("strict", false, "Treat warnings as errors")
+	workspace := fs.String("workspace", "", "Override scope.workspace with this directory (scope.git.repo moves with it when it named the same path)")
 	showVersion := fs.Bool("version", false, "Print version and exit")
 
 	fs.Usage = func() {
@@ -72,6 +73,9 @@ func main() {
 
 	// Parse flight plan
 	fp, err := flightplan.LoadFile(planPath)
+	if err == nil && *workspace != "" {
+		err = fp.OverrideWorkspace(*workspace)
+	}
 	if err != nil {
 		if errors.Is(err, flightplan.ErrUnsupportedFlightPlanVersion) {
 			fmt.Fprintf(os.Stderr, "flightplan-compile: unsupported flight plan version: %v\n", err)

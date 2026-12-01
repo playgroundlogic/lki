@@ -72,9 +72,9 @@ func TestCLI_Example2_ExitsZero(t *testing.T) {
 	if !strings.Contains(stdout, "cast_plan_version") {
 		t.Errorf("stdout missing cast_plan_version")
 	}
-	// Example 2: workspace grants all fs ops, no git, no network
-	// → 5 allowed (read/write/delete specs), 2 omitted (commit_changes, fetch_url)
-	if !strings.Contains(stderr, "5 intent(s) allowed") {
+	// Example 2: read_only workspace, no git, no network
+	// → 3 allowed (read_file, grep_files, list_directory), 4 omitted
+	if !strings.Contains(stderr, "3 intent(s) allowed") {
 		t.Errorf("stderr missing intent count: %q", stderr)
 	}
 }
@@ -129,4 +129,21 @@ func min(a, b int) int {
 		return a
 	}
 	return b
+}
+
+func TestCLI_WorkspaceOverride(t *testing.T) {
+	ws := filepath.Join(t.TempDir(), "demo ws")
+	stdout, stderr, code := runCompiler(t, "example1_json_to_yaml.yaml", "--workspace="+ws)
+	if code != 0 {
+		t.Fatalf("exit code: got %d, want 0\nstderr: %s", code, stderr)
+	}
+	if !strings.Contains(stdout, ws) {
+		t.Errorf("compiled plan does not mention the override workspace %q", ws)
+	}
+	if strings.Contains(stdout, "/home/scott/src/configs-demo") {
+		t.Error("compiled plan still names the fixture workspace")
+	}
+	if !strings.Contains(stdout, "workspace_override:") {
+		t.Error("compiled_from does not record the workspace override")
+	}
 }

@@ -113,12 +113,12 @@ func TestCompileExample1_JSONToYAML(t *testing.T) {
 func TestCompileExample2_ReadOnly(t *testing.T) {
 	plan := compileExample(t, "example2_readonly.yaml")
 
-	// Workspace grants all fs operations per format draft (F-046)
+	// scope.mode read_only (F-046, #10): reads only
 	assertIntentAllowed(t, plan, "read_file")
 	assertIntentAllowed(t, plan, "grep_files")
 	assertIntentAllowed(t, plan, "list_directory")
-	assertIntentAllowed(t, plan, "write_file")
-	assertIntentAllowed(t, plan, "remove_files")
+	assertIntentOmitted(t, plan, "write_file")
+	assertIntentOmitted(t, plan, "remove_files")
 
 	// No git scope → commit_changes omitted
 	assertIntentOmitted(t, plan, "commit_changes")

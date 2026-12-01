@@ -31,6 +31,8 @@ Flags:
   --output=<path>      File to write the compiled cast plan to (default: stdout)
   --format=yaml|json   Output format (default: yaml)
   --strict             Treat warnings as errors
+  --workspace=<dir>    Override scope.workspace (scope.git.repo moves with it
+                       when it named the same directory)
   --version            Print compiler version and exit
 ```
 
@@ -38,7 +40,13 @@ Flags:
 where the compiled cast plan file is written. The directory the agent works
 in is `scope.workspace` in the flight plan, which the compiler bakes into the
 cast plan's Cedar policies. Writing `--output /tmp/workspace` doesn't make
-`/tmp/workspace` the agent's workspace.
+`/tmp/workspace` the agent's workspace; `--workspace /tmp/workspace` does.
+
+A relative `scope.workspace` or `scope.git.repo` resolves against the flight
+plan file's directory, so a plan kept next to its project can say
+`workspace: .`. When `--workspace` replaces the declared path, the cast plan
+records the replacement as `compiled_from.workspace_override`, because
+`flight_plan_sha256` covers the file as written.
 
 ## Output: cast plan
 
