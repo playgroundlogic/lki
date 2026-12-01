@@ -10,6 +10,15 @@ implements.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-30
+
+Security patch for 0.2.0. Implements LKI format v0.2, flight plan format
+v0.1 and integration contract v0.1, unchanged from 0.2.0.
+
+### Security
+- Advisory fixed in this release: GHSA-v34c-5rq6-vp36.
+- Protect Git metadata in the workspace from agent writes, and disable Git callbacks when the resolver runs git. (#138, #141)
+
 ## [0.2.0] - 2026-11-30
 
 The integration surface. Implements LKI format v0.2, flight plan format
@@ -78,6 +87,7 @@ First release. Implements LKI format v0.2.
 - Quill `entry_id` is the SHA-256 of the entry's RFC 8785 canonical JSON with `entry_id` excluded. Previously the hash covered an empty `entry_id` field and HTML-escaped strings. IDs in logs written before this change do not verify. The format's §10.2 still says canonical YAML; the change of wording is #100.
 - `lki-agent` runs the model named by the cast plan's `bird`. `--model` is an override, and it warns when it differs from the bird. Quill entries and the Cedar principal carry `bird:<id>` and `model:<id>` labels.
 
-[Unreleased]: https://github.com/playgroundlogic/lki/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/playgroundlogic/lki/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/playgroundlogic/lki/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/playgroundlogic/lki/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/playgroundlogic/lki/releases/tag/v0.1.0
