@@ -12,11 +12,13 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/playgroundlogic/lki/internal/version"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/playgroundlogic/lki/internal/agent"
 	"github.com/playgroundlogic/lki/internal/cast"
+	"github.com/playgroundlogic/lki/internal/version"
 )
 
 func main() {
@@ -34,6 +36,8 @@ func main() {
 		runCast(os.Args[2:])
 	case "quills":
 		runQuills(os.Args[2:])
+	case "recall":
+		runRecall(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "gauntlet: unknown command %q\n", os.Args[1])
 		usage()
@@ -47,6 +51,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "Commands:")
 	fmt.Fprintln(os.Stderr, "  cast    Execute a cast from a cast plan")
 	fmt.Fprintln(os.Stderr, "  quills  Show quill entries for a cast")
+	fmt.Fprintln(os.Stderr, "  recall  Recall a running cast before its next stoop")
 }
 
 // runCast executes the `gauntlet cast` subcommand.
@@ -109,13 +114,55 @@ func runCast(args []string) {
 
 	fmt.Fprintf(os.Stderr, "gauntlet: cast %s starting (quill log: %s)\n", c.ID(), c.QuillPath())
 
-	reason, err := c.Run(context.Background(), ag)
+	ctx, interrupted := interruptContext("gauntlet")
+	reason, err := c.Run(ctx, ag)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gauntlet: cast error: %v\n", err)
 		os.Exit(1)
 	}
 
 	fmt.Fprintf(os.Stderr, "gauntlet: cast %s finished: %s\n", c.ID(), reason)
+	if interrupted() {
+		os.Exit(130)
+	}
+}
+
+// interruptContext returns a context cancelled by the first SIGINT or
+// SIGTERM, so the cast can end with a summary quill; a second signal
+// kills the process as usual. interrupted reports whether a signal came.
+func interruptContext(prog string) (ctx context.Context, interrupted func() bool) {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-ctx.Done()
+		stop()
+		fmt.Fprintf(os.Stderr, "\n%s: interrupted; ending the cast (interrupt again to exit now)\n", prog)
+	}()
+	return ctx, func() bool { return ctx.Err() != nil }
+}
+
+// runRecall executes the `gauntlet recall` subcommand.
+func runRecall(args []string) {
+	fs := flag.NewFlagSet("recall", flag.ExitOnError)
+	castID := fs.String("cast", "", "Cast ID to recall (required)")
+	quillDir := fs.String("quill-dir", ".lki/quills", "Quill log directory of the running cast")
+	fs.Usage = func() {
+		fmt.Fprintf(os.Stderr, "Usage: gauntlet recall --cast <id> [flags]\n\n")
+		fmt.Fprintf(os.Stderr, "Recall a running cast. It stops before its next stoop and records\n")
+		fmt.Fprintf(os.Stderr, "recall reason \"explicit\". A cast whose plan sets abort_on.explicit: false\n")
+		fmt.Fprintf(os.Stderr, "ignores the request.\n\nFlags:\n")
+		fs.PrintDefaults()
+	}
+	fs.Parse(args)
+	if *castID == "" {
+		fmt.Fprintln(os.Stderr, "gauntlet recall: --cast is required")
+		fs.Usage()
+		os.Exit(2)
+	}
+	if err := cast.RequestRecall(*quillDir, *castID); err != nil {
+		fmt.Fprintf(os.Stderr, "gauntlet recall: %v\n", err)
+		os.Exit(1)
+	}
+	fmt.Fprintf(os.Stderr, "gauntlet: recall requested for cast %s; it stops before its next stoop\n", *castID)
 }
 
 // loadScriptedAgent parses a JSON file containing a scripted agent sequence.

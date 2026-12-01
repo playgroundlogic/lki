@@ -173,7 +173,9 @@ Stoop(session, intentName, params) -> StoopOutcome
       - thwart:   the reason + determining policy (when Thwarted)
       - sessionStatus: Running | Recalled(reason)
     In guard mode sessionStatus is always Running. In cast mode it
-    becomes Recalled when a lifecycle limit is hit.
+    becomes Recalled when a lifecycle limit is hit, or when the
+    falconer has run `gauntlet recall` (reason Explicit; the stoop
+    is thwarted, not executed).
 
 ReportUsage(session, usage) -> RecallReason
     Report one model turn's token usage (and its cost, when the
@@ -184,7 +186,10 @@ ReportUsage(session, usage) -> RecallReason
 
 EndSession(session) -> SessionSummary
     Explicit termination. Returns the cast/session summary and
-    finalizes the quill log.
+    finalizes the quill log. When the framework's process is
+    interrupted, it ends the session with session.InterruptReason():
+    Explicit, or Interrupted when the plan sets abort_on.explicit:
+    false.
 ```
 
 That is the entire contract surface LKI exposes. Five operations

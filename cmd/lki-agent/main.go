@@ -14,10 +14,12 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"github.com/playgroundlogic/lki/internal/version"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/playgroundlogic/lki/gauntlet"
+	"github.com/playgroundlogic/lki/internal/version"
 )
 
 func main() {
@@ -90,7 +92,9 @@ func main() {
 		os.Exit(2)
 	}
 
-	summary, err := RunCast(context.Background(), plan, llm, RunConfig{
+	ctx := interruptContext()
+
+	summary, err := RunCast(ctx, plan, llm, RunConfig{
 		Model:    *model,
 		SpecsDir: *specsDir,
 		QuillDir: *quillDir,
@@ -116,6 +120,22 @@ func main() {
 	fmt.Fprintf(os.Stderr, "  stoops:   %d allowed, %d thwarted\n", summary.AllowedStoops, summary.ThwartedStoops)
 	fmt.Fprintf(os.Stderr, "  usage:    %d input, %d output tokens, %.2f¢\n", summary.Usage.InputTokens, summary.Usage.OutputTokens, summary.Usage.CostCents)
 	fmt.Fprintf(os.Stderr, "  quill:    %s\n", summary.QuillPath)
+	if ctx.Err() != nil {
+		os.Exit(130)
+	}
+}
+
+// interruptContext returns a context cancelled by the first SIGINT or
+// SIGTERM, so the cast ends with a summary quill; a second signal kills
+// the process as usual.
+func interruptContext() context.Context {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-ctx.Done()
+		stop()
+		fmt.Fprintln(os.Stderr, "\nlki-agent: interrupted; ending the cast (interrupt again to exit now)")
+	}()
+	return ctx
 }
 
 // castKickoff is the user turn that opens every cast.
@@ -198,6 +218,12 @@ func RunCast(ctx context.Context, plan *gauntlet.Plan, llm LLM, cfg RunConfig) (
 	var recallReason gauntlet.RecallReason
 
 	for {
+		// An interrupt ends the cast between turns.
+		if ctx.Err() != nil {
+			recallReason = s.InterruptReason()
+			break
+		}
+
 		// Send to LLM
 		resp, err := llm.Complete(ctx, LLMRequest{
 			System:    plan.Quarry(),
@@ -207,6 +233,11 @@ func RunCast(ctx context.Context, plan *gauntlet.Plan, llm LLM, cfg RunConfig) (
 			MaxTokens: defaultMaxTokens,
 		})
 		if err != nil {
+			if ctx.Err() != nil {
+				// Interrupted mid-request: the model turn never completed.
+				recallReason = s.InterruptReason()
+				break
+			}
 			return fail(fmt.Errorf("RunCast: LLM: %w", err))
 		}
 
@@ -242,6 +273,11 @@ func RunCast(ctx context.Context, plan *gauntlet.Plan, llm LLM, cfg RunConfig) (
 		for _, block := range assistantBlocks {
 			if block.Type != "tool_use" {
 				continue
+			}
+			if ctx.Err() != nil {
+				recallReason = s.InterruptReason()
+				recalled = true
+				break
 			}
 
 			// Submit stoop through Surface A

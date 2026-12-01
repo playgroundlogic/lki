@@ -101,6 +101,7 @@ func NewCast(plan *flightplan.CastPlan, cfg Config) (*Cast, error) {
 		return nil, fmt.Errorf("NewCast: open quill log: %w", err)
 	}
 	c.quillWriter = qw
+	c.clearRecall()
 
 	return c, nil
 }
@@ -292,7 +293,9 @@ func (c *Cast) CheckBudgetRecall() RecallReason {
 func (c *Cast) Usage() Usage { return c.usage }
 
 // Run executes the cast loop until recall (Model 1 host-drives path).
-// ag is the agent driving the cast. ctx can be cancelled for explicit recall.
+// ag is the agent driving the cast. Cancelling ctx (an interrupt of the
+// host process) recalls the cast with InterruptReason; a `gauntlet recall`
+// control file recalls it with RecallExplicit before the next stoop.
 // This calls ExecuteStoop for each stoop, then calls ag.Observe.
 func (c *Cast) Run(ctx context.Context, ag agent.Agent) (RecallReason, error) {
 	c.startTime = c.cfg.Now()
@@ -315,9 +318,13 @@ func (c *Cast) Run(ctx context.Context, ag agent.Agent) (RecallReason, error) {
 	for {
 		select {
 		case <-ctx.Done():
-			recall = RecallExplicit
+			recall = c.InterruptReason()
 			goto done
 		default:
+		}
+		if r := c.CheckExplicitRecall(); r != "" {
+			recall = r
+			goto done
 		}
 
 		if c.plan.Runtime.TimeoutMS > 0 {
@@ -330,6 +337,11 @@ func (c *Cast) Run(ctx context.Context, ag agent.Agent) (RecallReason, error) {
 
 		action, err := ag.NextAction(ctx)
 		if err != nil {
+			if ctx.Err() != nil {
+				// Interrupted while the agent was thinking.
+				recall = c.InterruptReason()
+				goto done
+			}
 			return "", fmt.Errorf("Run: NextAction: %w", err)
 		}
 
@@ -366,6 +378,7 @@ done:
 		fmt.Printf("cast/%s recall  %s\n", c.id, recall)
 	}
 	c.quillWriter.Close()
+	c.clearRecall()
 	return recall, nil
 }
 
@@ -391,6 +404,7 @@ func (c *Cast) CheckTimeoutRecall() RecallReason {
 func (c *Cast) FinalizeQuill(reason RecallReason) {
 	c.emitCastSummary(reason)
 	c.quillWriter.Close()
+	c.clearRecall()
 }
 
 // StoopCounter returns the current stoop count.

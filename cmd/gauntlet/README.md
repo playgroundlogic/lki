@@ -13,6 +13,7 @@ conditions.
 ```
 gauntlet cast --plan <castplan.yaml>   # Execute a cast
 gauntlet quills --cast <cast-id>       # Show quills for a cast
+gauntlet recall --cast <cast-id>       # Recall a running cast
 ```
 
 ## Agent and executor
@@ -42,6 +43,21 @@ cast/8f2a3b4c stoop/07 Network::Outbound api.openai.com:443/https   THWART   pol
 cast/8f2a3b4c recall  thwarted_stoop
 ```
 
+## Recall
+
+A falconer recalls a running cast in one of two ways. Interrupting the
+`gauntlet cast` or `lki-agent` process (Ctrl-C, SIGINT or SIGTERM) ends
+the cast at the next point it can stop and writes the `cast_summary`
+quill; a second interrupt exits at once. From another terminal,
+`gauntlet recall --cast <id>` writes `<cast-id>.recall` next to the
+cast's quill log (pass the same `--quill-dir`), and the cast stops
+before its next stoop. Either way the summary records recall reason
+`explicit`.
+
+A plan with `abort_on.explicit: false` ignores `gauntlet recall`. An
+interrupt still ends it, because the process is stopping, but the
+summary records `interrupted`, not `explicit`.
+
 ## Quill log
 
 Each cast produces a JSONL quill log at `.lki/quills/<cast-id>.jsonl`.
@@ -54,3 +70,4 @@ Full audit entries per LKI_FORMAT Chapter 10 schema.
 | 0    | Cast completed (any recall reason) |
 | 1    | Error (cast plan invalid, specs not found, etc.) |
 | 2    | Usage error |
+| 130  | The cast ended because the process was interrupted |
