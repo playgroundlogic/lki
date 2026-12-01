@@ -16,7 +16,9 @@ func BuildSchema(s *spec.Spec) Schema {
 	for _, p := range s.Spec.Signature.Inputs {
 		prop := paramToProperty(p)
 		props[p.Name] = prop
-		if !p.Optional {
+		// Required means the caller must supply it: not optional and no
+		// default. This matches the resolver, which fills in defaults.
+		if !p.Optional && p.Default == nil {
 			required = append(required, p.Name)
 		}
 	}
