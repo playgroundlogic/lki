@@ -17,12 +17,13 @@ all seven v2.0.0 intents are under `projections/`.
 
 ## Success criterion
 
-Running `cedar-from-lki` against `specs/cli/` and the v0.2 registries
-should produce output that is byte-identical (modulo deterministic
-ordering) to the committed projections at `projections/{fetch_url,commit_changes}/v2.0.0/`.
+Running `cedar-from-lki specs/cli` produces output byte-identical to the
+committed projections for all seven v2.0.0 intents under `projections/`.
+`cedar-from-lki --check specs/cli` verifies that without writing; CI runs
+it.
 
-The two projections in the repo serve as golden files for the tool's
-test suite.
+The fetch_url and commit_changes projections also serve as golden files
+for the tool's test suite.
 
 ## Usage
 
@@ -32,11 +33,15 @@ cedar-from-lki [flags] <specs-dir>
 Flags:
   -o <dir>                   Output directory (default: ./projections)
   --format-version=0.2       Target format version
+  --check                    Compare with the files in the output directory instead
+                             of writing; exit 1 and list the files that differ
+  --diff                     Like --check, and print a unified diff for each
+  --version                  Print tool and LKI format versions
 ```
 
-`--check` is accepted but not yet implemented. `--check`, `--diff` and
-the registry flags (`--type-registry`, `--tool-registry`) are tracked in
-[#63](https://github.com/playgroundlogic/lki/issues/63).
+Registry flags (`--type-registry`, `--tool-registry`) will arrive with the
+type catalog and tool registry extraction (#78); until then, entity types
+and tools are defined inline by the projection rules.
 
 ## Implementation notes
 
