@@ -10,6 +10,17 @@ implements.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-01
+
+Security patch. Implements LKI format v0.2, flight plan format v0.1 and
+integration contract v0.1, unchanged.
+
+**Correction to 0.2.0 and 0.2.1:** those releases said intent commands
+run in an OS sandbox. They did not. The sandbox was never applied to
+commands the resolver built (#143), so in those versions every stoop
+ran with only policy-time enforcement. GHSA-v34c-5rq6-vp36 is corrected
+to match.
+
 ### Security
 - The execution sandbox now applies to resolver commands. Since 0.2.0 the resolver built commands with a bare executable name (`sh`, `cat`), and the sandbox wrapper accepts only absolute paths, so `LKI_SANDBOX=auto` ran every stoop unsandboxed and `require` would have refused them all. The executable is now resolved to its absolute path before wrapping, and an end-to-end test through `Resolver.Execute` with `LKI_SANDBOX=require` checks that writes outside the workspace and reads under `$HOME` are denied.
 
@@ -90,7 +101,8 @@ First release. Implements LKI format v0.2.
 - Quill `entry_id` is the SHA-256 of the entry's RFC 8785 canonical JSON with `entry_id` excluded. Previously the hash covered an empty `entry_id` field and HTML-escaped strings. IDs in logs written before this change do not verify. The format's §10.2 still says canonical YAML; the change of wording is #100.
 - `lki-agent` runs the model named by the cast plan's `bird`. `--model` is an override, and it warns when it differs from the bird. Quill entries and the Cedar principal carry `bird:<id>` and `model:<id>` labels.
 
-[Unreleased]: https://github.com/playgroundlogic/lki/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/playgroundlogic/lki/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/playgroundlogic/lki/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/playgroundlogic/lki/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/playgroundlogic/lki/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/playgroundlogic/lki/releases/tag/v0.1.0
