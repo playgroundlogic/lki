@@ -1,0 +1,30 @@
+lki_registry: "0.3"
+kind: type
+name: FilePath
+type_version: "1.1.0"
+predecessor: "1.0.0"
+description: An absolute filesystem path, canonicalized (symlinks resolved) before policy.
+cedar:
+  entity: Lki::FilePath
+  id: canonical
+structural_attributes:
+  canonical:       {type: string, description: "The canonical absolute path"}
+  is_absolute:     {type: bool}
+  extension:       {type: string, description: "Final extension including the dot, or empty"}
+  parent:          {type: FilePath, description: "The containing directory"}
+  basename:        {type: string, description: "The final path component"}
+  is_vcs_metadata: {type: bool, since: "1.1.0", description: "A component of the path is .git (F-014)"}
+observed_attributes:
+  is_system_path:        {type: bool, description: "Under /etc, /usr, /bin, /sbin, /var, /boot, /lib or /lib64"}
+  is_within_working_dir: {type: bool, description: "A descendant of the canonical working directory"}
+  is_writable_by_policy: {type: bool}
+  exists:                {type: bool, description: "The path exists when the request is built"}
+  is_pseudo_filesystem:  {type: bool, since: "1.1.0", description: "Under /proc or /sys (F-038)"}
+  is_device:             {type: bool, since: "1.1.0", description: "Under /dev (F-038)"}
+  is_user_home_other:    {type: bool, since: "1.1.0", description: "Inside a user home other than the LKI process owner's (F-038)"}
+  is_shared_tmp:         {type: bool, since: "1.1.0", description: "Under /tmp or /var/tmp (F-038)"}
+methods:
+  all_within:       {on: "list<FilePath>", params: [FilePath], returns: bool, description: "Every path is inside the argument directory"}
+  any_is_directory: {on: "list<FilePath>", params: [], returns: bool, observed: true, description: "At least one path is an existing directory"}
+parse_rules:
+  absolute: required

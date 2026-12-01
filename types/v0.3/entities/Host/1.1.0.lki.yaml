@@ -1,0 +1,15 @@
+lki_registry: "0.3"
+kind: entity
+name: Host
+type_version: "1.1.0"
+predecessor: "1.0.0"
+description: A network host as policy sees it.
+cedar:
+  entity: Lki::Host
+  id: fqdn
+structural_attributes:
+  fqdn: {type: string}
+observed_attributes:
+  is_loopback: {type: bool}
+  is_private:  {type: bool, description: "From netip prefixes on the pinned address (#148)"}
+  is_metadata: {type: bool}

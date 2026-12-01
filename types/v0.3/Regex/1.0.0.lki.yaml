@@ -1,0 +1,7 @@
+lki_registry: "0.3"
+kind: type
+name: Regex
+type_version: "1.0.0"
+description: A regular expression in a declared dialect.
+parse_rules:
+  dialects: [extended_posix, pcre]

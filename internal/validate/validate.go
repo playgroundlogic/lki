@@ -2,6 +2,7 @@ package validate
 
 import (
 	"github.com/playgroundlogic/lki/internal/spec"
+	"github.com/playgroundlogic/lki/internal/types"
 )
 
 // Config carries paths to external registries and validation options.
@@ -9,6 +10,10 @@ type Config struct {
 	TypeRegistryDir string // path to types/v0.x/ (may be empty or placeholder)
 	ToolRegistryDir string // path to registries/tools/v0.x/ (may be empty or placeholder)
 	Strict          bool   // treat warnings as errors
+	// Registries are the loaded v0.3+ registries by format version
+	// ("0.3"). Specs at a format with a registry here are resolved against
+	// it (design/v0.3-registries.md); others use the v0.2 checks above.
+	Registries map[string]*types.Registry
 }
 
 // Validate runs all validation checks on s and returns the full issue list.

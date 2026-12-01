@@ -1,0 +1,9 @@
+lki_registry: "0.3"
+kind: type
+name: Duration
+type_version: "1.0.0"
+description: A length of time, written as a quantity (500ms, 30s, 5m, 1h).
+structural_attributes:
+  seconds: {type: int, description: "Whole seconds"}
+parse_rules:
+  units: [ms, s, m, h]

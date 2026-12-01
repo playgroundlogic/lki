@@ -1,0 +1,27 @@
+lki_registry: "0.3"
+kind: tools
+registry_version: "0.3.0"
+# is_system_critical defaults to false. None of these tools is system-critical,
+# matching the v0.2 runtime; an unregistered tool can't be spawned at all.
+tools:
+  - {name: cat,    executable: cat,    end_of_options: "--", version_probe: ["--version"], variants: [{name: gnu, match: "GNU coreutils"}, {name: bsd}]}
+  - {name: chmod,  executable: chmod,  end_of_options: "--"}
+  - {name: curl,   executable: curl,   end_of_options: none, version_probe: ["--version"]}
+  - name: find
+    executable: find
+    end_of_options: none
+    version_probe: ["--version"]
+    variants: [{name: gnu, match: "GNU findutils"}, {name: bsd}]
+    features:
+      printf: {variants: [gnu]}
+  - {name: git,    executable: git,    end_of_options: "--", version_probe: ["--version"]}
+  - {name: grep,   executable: grep,   end_of_options: "--", version_probe: ["--version"], variants: [{name: gnu, match: "GNU grep"}, {name: bsd}]}
+  - {name: ls,     executable: ls,     end_of_options: "--", variants: [{name: gnu, match: "GNU coreutils"}, {name: bsd}]}
+  - {name: mkdir,  executable: mkdir,  end_of_options: "--"}
+  - {name: mktemp, executable: mktemp, end_of_options: "--"}
+  - {name: mv,     executable: mv,     end_of_options: "--"}
+  - {name: rg,     executable: rg,     end_of_options: "--", version_probe: ["--version"]}
+  - {name: rm,     executable: rm,     end_of_options: "--"}
+  - {name: sh,     executable: sh,     end_of_options: none}
+  - {name: sync,   executable: sync,   end_of_options: none}
+  - {name: wget,   executable: wget,   end_of_options: none, version_probe: ["--version"]}
