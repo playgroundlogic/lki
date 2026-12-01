@@ -21,7 +21,7 @@ The two compose. LKI's output is already Cedar, so generating AgentCore Gateway 
 - **Format specification:** [format/v0.2/LKI_FORMAT.md](format/v0.2/LKI_FORMAT.md)
 - **Migration from v0.1:** [migrations/v0.1-to-v0.2.md](migrations/v0.1-to-v0.2.md)
 - **Open findings (toward v0.3):** [issues labeled `type:finding`](https://github.com/playgroundlogic/lki/issues?q=is%3Aopen+label%3Atype%3Afinding)
-- **Flight plan format (draft):** [design/flight-plan-format-draft.md](design/flight-plan-format-draft.md)
+- **Flight plan format:** [format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md](format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md)
 - **Project status:** [board](https://github.com/orgs/playgroundlogic/projects/4) and [milestones](https://github.com/playgroundlogic/lki/milestones)
 
 ## Reference specifications

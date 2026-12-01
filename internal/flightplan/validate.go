@@ -74,7 +74,7 @@ func warnIssue(field, msg string) ValidationIssue {
 // Warnings-only produces a non-nil ValidationError with HasErrors() == false;
 // callers with --strict can treat that as a failure.
 //
-// Validation rules: design/flight-plan-format-draft.md §validation-rules
+// Validation rules: format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md §validation-rules
 func Validate(fp *FlightPlan) error { return validate(fp, false) }
 
 // ValidateGuard validates a guard plan: a flight plan's scope and falconer

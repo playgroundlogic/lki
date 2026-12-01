@@ -23,7 +23,7 @@ project. Read it first; it tells you what to read next.
 | Work on `cedar-from-lki` | [cmd/cedar-from-lki/README.md](cmd/cedar-from-lki/README.md), Chapter 9 of format spec, v2.0.0 projections under [projections/](projections/) |
 | Work on `lki-validate` | [cmd/lki-validate/README.md](cmd/lki-validate/README.md) and the full format spec |
 | Implement `lki-migrate` | [cmd/lki-migrate/README.md](cmd/lki-migrate/README.md) and [migrations/v0.1-to-v0.2.md](migrations/v0.1-to-v0.2.md) |
-| Work on flight plan compiler | [design/flight-plan-format-draft.md](design/flight-plan-format-draft.md) and [cmd/flightplan-compile/README.md](cmd/flightplan-compile/README.md) |
+| Work on flight plan compiler | [format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md](format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md) and [cmd/flightplan-compile/README.md](cmd/flightplan-compile/README.md) |
 | Work on the gauntlet / Surface A | [design/agent-integration-contract-draft.md](design/agent-integration-contract-draft.md) and [gauntlet/gauntlet.go](gauntlet/gauntlet.go) |
 | Work on the reference agent | [cmd/lki-agent/README.md](cmd/lki-agent/README.md); see the LLM seam (llm.go) and RunCast (main.go) |
 | Run the demo end-to-end | [demo/README.md](demo/README.md) — start here for the full walkthrough |
@@ -126,6 +126,7 @@ lki/
 ├── .github/ISSUE_TEMPLATE/                # Issue forms (finding)
 │
 ├── format/v0.<n>/LKI_FORMAT.md            # Format specification per version (immutable once shipped)
+├── format/flight-plan/v0.<n>/             # Flight plan format per version (immutable once shipped)
 ├── specs/cli/<intent>/v<N>.0.0.yaml       # Intent specifications (CLI category), one file per major version
 ├── projections/<intent>/v<N>.0.0/         # Cedar projections: schema.cedarschema, policies.cedar, pdp-query.yaml
 ├── types/v0.<n>/                          # Shared type catalog (placeholder; extraction pending)

@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// Reference validation: design/flight-plan-format-draft.md §validation-rules.
+// Reference validation: format/flight-plan/v0.1/FLIGHT_PLAN_FORMAT.md §validation-rules.
 // These checks look at the machine the compiler runs on (the workspace and
 // repository on disk) or at registries that don't exist yet; where a
 // registry is missing they warn, so --strict can refuse an unverified plan.
