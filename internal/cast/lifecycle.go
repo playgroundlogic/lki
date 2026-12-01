@@ -45,6 +45,9 @@ func NewCast(plan *flightplan.CastPlan, cfg Config) (*Cast, error) {
 	// Resolve defaults
 	if cfg.CastID == "" {
 		cfg.CastID = randomCastID()
+		if plan.IsGuard() {
+			cfg.CastID = "guard-" + cfg.CastID
+		}
 	}
 	if cfg.QuillDir == "" {
 		cfg.QuillDir = ".lki/quills"
@@ -220,7 +223,7 @@ func (c *Cast) ExecuteStoop(toolName string, params map[string]any) (StoopResult
 	}
 
 	var recall RecallReason
-	if c.plan.Runtime.StoopLimit > 0 && c.stoopCounter >= c.plan.Runtime.StoopLimit {
+	if !c.guard() && c.plan.Runtime.StoopLimit > 0 && c.stoopCounter >= c.plan.Runtime.StoopLimit {
 		recall = RecallStoopLimit
 	}
 
@@ -283,7 +286,7 @@ func (c *Cast) ReportUsage(u Usage) (RecallReason, error) {
 // CheckBudgetRecall returns RecallBudgetExhausted once the budget is
 // exhausted and the plan recalls on exhaustion; otherwise "".
 func (c *Cast) CheckBudgetRecall() RecallReason {
-	if c.budgetExhausted && c.plan.Recall.AbortOnBudgetExhausted {
+	if !c.guard() && c.budgetExhausted && c.plan.Recall.AbortOnBudgetExhausted {
 		return RecallBudgetExhausted
 	}
 	return ""
@@ -298,6 +301,9 @@ func (c *Cast) Usage() Usage { return c.usage }
 // control file recalls it with RecallExplicit before the next stoop.
 // This calls ExecuteStoop for each stoop, then calls ag.Observe.
 func (c *Cast) Run(ctx context.Context, ag agent.Agent) (RecallReason, error) {
+	if c.guard() {
+		return "", fmt.Errorf("Run: a guard plan has no quarry to run; drive a guard session through Surface A (gauntlet.Stoop)")
+	}
 	c.startTime = c.cfg.Now()
 
 	tools, err := c.buildToolDefs()
@@ -390,7 +396,7 @@ func (c *Cast) SetStartTime(t time.Time) { c.startTime = t }
 
 // CheckTimeoutRecall checks whether the cast has exceeded its timeout.
 func (c *Cast) CheckTimeoutRecall() RecallReason {
-	if c.plan.Runtime.TimeoutMS > 0 && c.startTime != (time.Time{}) {
+	if !c.guard() && c.plan.Runtime.TimeoutMS > 0 && c.startTime != (time.Time{}) {
 		elapsed := c.cfg.Now().Sub(c.startTime).Milliseconds()
 		if elapsed >= c.plan.Runtime.TimeoutMS {
 			return RecallTimeout
@@ -470,6 +476,9 @@ func (c *Cast) castPrincipal() pdpPrincipal {
 // overrides the plan's bird.
 func (c *Cast) principalLabels() []string {
 	labels := []string{}
+	if c.guard() {
+		labels = append(labels, "mode:guard")
+	}
 	if c.plan.Bird != "" {
 		labels = append(labels, "bird:"+c.plan.Bird)
 	}
@@ -582,7 +591,7 @@ func (c *Cast) baseEntry(stoop int, toolName string, params map[string]any) *qui
 	return &quill.Entry{
 		SchemaVersion: "0.2",
 		Timestamp:     quill.NowFrom(c.cfg.Now()),
-		CastID:        c.id,
+		CastID:        c.quillCastID(),
 		StoopNumber:   stoop,
 		Principal: quill.PrincipalRecord{
 			ID:        c.plan.Falconer + "/" + c.id,
@@ -615,7 +624,7 @@ func (c *Cast) emitCastSummary(reason RecallReason) {
 	e := &quill.Entry{
 		SchemaVersion: "0.2",
 		Timestamp:     quill.NowFrom(c.cfg.Now()),
-		CastID:        c.id,
+		CastID:        c.quillCastID(),
 		Principal: quill.PrincipalRecord{
 			ID:        c.plan.Falconer + "/" + c.id,
 			SessionID: c.id,
@@ -645,7 +654,7 @@ func (c *Cast) emitCastSummary(reason RecallReason) {
 // before policy evaluation, for example an unknown intent).
 func (c *Cast) checkThwartRecall(evaluated []PDPQuery) RecallReason {
 	ts := c.plan.Recall.AbortOnThwartedStoop
-	if ts == nil || ts == false {
+	if c.guard() || ts == nil || ts == false {
 		return ""
 	}
 	if rules, ok := flightplan.ThwartRulesFrom(ts); ok {

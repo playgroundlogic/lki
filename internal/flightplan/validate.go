@@ -75,17 +75,37 @@ func warnIssue(field, msg string) ValidationIssue {
 // callers with --strict can treat that as a failure.
 //
 // Validation rules: design/flight-plan-format-draft.md §validation-rules
-func Validate(fp *FlightPlan) error {
+func Validate(fp *FlightPlan) error { return validate(fp, false) }
+
+// ValidateGuard validates a guard plan: a flight plan's scope and falconer
+// (and optionally bird) with no quarry, budget or recall, for an always-on
+// guard-mode session (#56). The scope, coherence and reference rules are
+// the same as for a cast.
+func ValidateGuard(fp *FlightPlan) error { return validate(fp, true) }
+
+func validate(fp *FlightPlan, guard bool) error {
 	var issues []ValidationIssue
 
 	// ── Schema validation ──────────────────────────────────────────────────────
 
 	// Required top-level fields
-	if fp.Quarry == "" {
-		issues = append(issues, errIssue("quarry", "quarry is required"))
-	}
-	if fp.Bird == "" {
-		issues = append(issues, errIssue("bird", "bird is required"))
+	if guard {
+		if fp.Quarry != "" {
+			issues = append(issues, errIssue("quarry", "a guard plan has no quarry: it guards a session rather than running a cast; remove quarry or compile without --guard"))
+		}
+		if fp.Budget != (Budget{}) {
+			issues = append(issues, errIssue("budget", "a guard plan has no budget: guard sessions don't end on limits; remove budget or compile without --guard"))
+		}
+		if recallDeclared(fp.Recall) {
+			issues = append(issues, errIssue("recall", "a guard plan has no recall: guard sessions are never recalled; remove recall or compile without --guard"))
+		}
+	} else {
+		if fp.Quarry == "" {
+			issues = append(issues, errIssue("quarry", "quarry is required"))
+		}
+		if fp.Bird == "" {
+			issues = append(issues, errIssue("bird", "bird is required"))
+		}
 	}
 	if fp.Falconer == "" {
 		issues = append(issues, errIssue("falconer", "falconer is required"))
@@ -152,7 +172,9 @@ func Validate(fp *FlightPlan) error {
 
 	// ── Recall validation ──────────────────────────────────────────────────────
 
-	issues = append(issues, validateRecall(fp)...)
+	if !guard {
+		issues = append(issues, validateRecall(fp)...)
+	}
 
 	// ── Coherence validation ───────────────────────────────────────────────────
 
@@ -183,6 +205,13 @@ func Validate(fp *FlightPlan) error {
 		return nil
 	}
 	return &ValidationError{Issues: issues}
+}
+
+// recallDeclared reports whether a flight plan sets any recall field.
+func recallDeclared(r Recall) bool {
+	a := r.AbortOn
+	return len(r.SuccessCriteria) > 0 || a.BudgetExhausted != nil || a.Timeout != nil ||
+		a.Explicit != nil || a.ThwartedStoop.Value != "" || len(a.ThwartedStoop.Rules) > 0
 }
 
 func validateRecall(fp *FlightPlan) []ValidationIssue {

@@ -51,6 +51,10 @@ func PlanFromCompiled(cp *flightplan.CastPlan) *Plan {
 	return &Plan{p: cp}
 }
 
+// IsGuard reports whether this is a guard plan (flightplan-compile
+// --guard): policy and audit with no quarry, limits or recall.
+func (p *Plan) IsGuard() bool { return p.p.IsGuard() }
+
 // Bird is the model the flight plan declares.
 func (p *Plan) Bird() string { return p.p.Bird }
 

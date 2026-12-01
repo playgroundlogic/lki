@@ -31,6 +31,8 @@ Flags:
   --output=<path>      File to write the compiled cast plan to (default: stdout)
   --format=yaml|json   Output format (default: yaml)
   --strict             Treat warnings as errors
+  --guard              Compile a guard plan (scope and falconer only) for a
+                       guard-mode session: no quarry, budget or recall
   --workspace=<dir>    Override scope.workspace (scope.git.repo moves with it
                        when it named the same directory)
   --version            Print compiler version and exit

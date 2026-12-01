@@ -67,6 +67,15 @@ func NowFrom(t time.Time) string {
 	return t.UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
+// sessionTag names the entry's session in summary lines: "cast/<id>", or
+// "guard/<session-id>" for a guard session, whose entries have no cast_id.
+func (e *Entry) sessionTag() string {
+	if e.CastID == "" && e.Principal.SessionID != "" {
+		return "guard/" + e.Principal.SessionID
+	}
+	return "cast/" + e.CastID
+}
+
 // SummaryLine formats a quill entry as a one-line human-readable summary.
 // Format per design/flight-plan-format-draft.md §Live quill emission:
 //
@@ -108,7 +117,7 @@ func SummaryLine(e *Entry) string {
 		// inputs): name the intent.
 		target = e.Intent.Name
 	} else if e.EntryType == "cast_summary" && e.CastSummary != nil {
-		return fmt.Sprintf("cast/%s recall  %s", e.CastID, e.CastSummary.RecallReason)
+		return fmt.Sprintf("%s recall  %s", e.sessionTag(), e.CastSummary.RecallReason)
 	}
 
 	outcome := strings.ToUpper(e.IntentOutcome)
@@ -134,8 +143,8 @@ func SummaryLine(e *Entry) string {
 		durationStr = fmt.Sprintf("%dms", totalMS)
 	}
 
-	return fmt.Sprintf("cast/%s stoop/%02d %s   %s   %s",
-		e.CastID, e.StoopNumber, target, outcome, durationStr)
+	return fmt.Sprintf("%s stoop/%02d %s   %s   %s",
+		e.sessionTag(), e.StoopNumber, target, outcome, durationStr)
 }
 
 // ReadAll reads all quill entries from a JSONL file at path.

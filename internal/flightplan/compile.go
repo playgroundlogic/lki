@@ -19,6 +19,9 @@ type CompileConfig struct {
 	CompilerVersion string
 	// Strict: if true, treat validation warnings as errors.
 	Strict bool
+	// Guard compiles a guard plan (ValidateGuard): the output has mode
+	// "guard", no quarry, no runtime limits and no recall (#56).
+	Guard bool
 }
 
 // Compile orchestrates the full compilation pipeline:
@@ -31,7 +34,11 @@ type CompileConfig struct {
 func Compile(fp *FlightPlan, cfg CompileConfig) (*CastPlan, error) {
 	// Validate the flight plan first
 	var warnings []ValidationIssue
-	if err := Validate(fp); err != nil {
+	validateFn := Validate
+	if cfg.Guard {
+		validateFn = ValidateGuard
+	}
+	if err := validateFn(fp); err != nil {
 		ve, ok := err.(*ValidationError)
 		if !ok || ve.HasErrors() || cfg.Strict {
 			return nil, fmt.Errorf("flight plan validation failed: %w", err)
@@ -84,17 +91,25 @@ func Compile(fp *FlightPlan, cfg CompileConfig) (*CastPlan, error) {
 	// Generate tenant template from flight plan scope
 	tenantText := buildTenantTemplate(fp, includedSpecs)
 
-	// Parse budget for runtime spec
-	runtime, err := buildRuntimeSpec(fp)
-	if err != nil {
-		return nil, fmt.Errorf("budget parsing: %w", err)
+	// Parse budget for runtime spec. A guard plan has no lifecycle: no
+	// timeout, stoop limit, budget or recall.
+	var runtime RuntimeSpec
+	var recall CastRecall
+	mode := ""
+	if cfg.Guard {
+		mode = PlanModeGuard
+		recall.AbortOnThwartedStoop = false
+	} else {
+		runtime, err = buildRuntimeSpec(fp)
+		if err != nil {
+			return nil, fmt.Errorf("budget parsing: %w", err)
+		}
+		recall = buildCastRecall(fp)
 	}
-
-	// Build cast recall
-	recall := buildCastRecall(fp)
 
 	plan := &CastPlan{
 		CastPlanVersion: "0.1",
+		Mode:            mode,
 		Quarry:          fp.Quarry,
 		Bird:            fp.Bird,
 		Falconer:        fp.Falconer,

@@ -26,6 +26,7 @@ func main() {
 	output := fs.String("output", "", "File to write the compiled cast plan to (default: stdout). Not the agent's workspace: that is scope.workspace in the flight plan")
 	format := fs.String("format", "yaml", "Output format: yaml or json")
 	strict := fs.Bool("strict", false, "Treat warnings as errors")
+	guard := fs.Bool("guard", false, "Compile a guard plan: scope and falconer only, for an always-on guard-mode session with no quarry, budget or recall")
 	workspace := fs.String("workspace", "", "Override scope.workspace with this directory (scope.git.repo moves with it when it named the same path)")
 	showVersion := fs.Bool("version", false, "Print version and exit")
 
@@ -90,6 +91,7 @@ func main() {
 		SpecsDir:        sd,
 		CompilerVersion: version.Current(),
 		Strict:          *strict,
+		Guard:           *guard,
 	}
 
 	plan, err := flightplan.Compile(fp, cfg)

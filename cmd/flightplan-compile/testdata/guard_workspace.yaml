@@ -1,0 +1,12 @@
+flight_plan_version: "0.1"
+requires_lki_version: "0.2"
+
+# A guard plan (#56): scope and falconer, no quarry, budget or recall.
+# Compile with: flightplan-compile --guard guard_workspace.yaml
+
+bird: claude-sonnet-5-5
+falconer: scott@playgroundlogic.co
+
+scope:
+  workspace: /home/scott/src/configs-demo
+  network: deny
