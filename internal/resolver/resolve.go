@@ -84,7 +84,7 @@ func (r *Resolver) execute(intentName string, params map[string]any) (intentstub
 	}
 
 	// Stage 8: Implementation selection
-	impl, toolPath, toolVersion, err := SelectImplementation(s, paramsCopy)
+	sel, err := SelectImplementation(s, paramsCopy)
 	if err != nil {
 		return intentstub.Result{
 			Error: fmt.Errorf("no_implementation_available: %w", err),
@@ -92,12 +92,13 @@ func (r *Resolver) execute(intentName string, params map[string]any) (intentstub
 	}
 
 	// Stage 9: Template substitution + command construction
-	cmd, err := BuildCommand(s, impl, paramsCopy, r.WorkspaceDir, toolPath)
+	cmd, err := BuildCommand(s, sel.Impl, paramsCopy, r.WorkspaceDir, sel.ToolPath)
 	if err != nil {
 		return intentstub.Result{
 			Error: fmt.Errorf("template_substitution: %w", err),
 		}, nil
 	}
+	cmd.ToolVersion = sel.ToolVersion
 
 	// Stage 10: Execution
 	timeout := r.Timeout
@@ -122,8 +123,6 @@ func (r *Resolver) execute(intentName string, params map[string]any) (intentstub
 		result.Error = fmt.Errorf("command failed: exit code %d\nstderr: %s",
 			execResult.ExitCode, truncate(string(execResult.Stderr), 512))
 	}
-
-	_ = toolVersion // used for diagnostics in future
 
 	return result, nil
 }

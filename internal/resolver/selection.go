@@ -15,16 +15,19 @@ import (
 //     or whose `requires` constraint is not satisfied by the available version.
 //  2. Sort: by priority descending (higher is preferred).
 //  3. Select: the highest-priority survivor.
-//  4. Warn (returned alongside the impl): if no `tested_against` constraint
-//     matches the available tool version.
+//  4. Warn (Selection.Warnings): if no `tested_against` constraint
+//     matches the available tool version, or a constraint can't be checked.
 //
-// Returns the selected Implementation, the resolved tool path, and an optional
-// warning string. Returns an error if no implementation survives filtering.
-func SelectImplementation(s *spec.Spec, params map[string]any) (*spec.Implementation, string, string, error) {
+// Constraints follow Chapter 8.4.1 (version.go). A `requires` written in
+// another form, or a tool that reports no version, can't rule an
+// implementation out; it produces a warning instead. Returns an error if
+// no implementation survives filtering.
+func SelectImplementation(s *spec.Spec, params map[string]any) (Selection, error) {
 	type candidate struct {
 		impl     *spec.Implementation
 		toolPath string
 		version  string
+		warnings []string
 		priority int
 	}
 
@@ -55,21 +58,26 @@ func SelectImplementation(s *spec.Spec, params map[string]any) (*spec.Implementa
 			continue
 		}
 
-		// Check requires constraint (simplified: test that the tool exists at minimum)
-		// Full version constraint parsing is deferred — F-054 tracks this gap.
-		// For now: tool present → requires satisfied (conservative: always proceed).
-		toolVersion := probeToolVersion(impl.Tool, toolPath)
+		// Chapter 8.4: requires rules out an incompatible version;
+		// tested_against only warns.
+		toolVersion := probeToolVersion(toolPath)
+		reject, warnings := checkVersion(impl.Tool, impl.Requires, impl.TestedAgainst, toolVersion)
+		if reject != "" {
+			rejectionLog = append(rejectionLog, fmt.Sprintf("%s (%s): %s", impl.Tool, toolPath, reject))
+			continue
+		}
 
 		survivors = append(survivors, candidate{
 			impl:     impl,
 			toolPath: toolPath,
 			version:  toolVersion,
+			warnings: warnings,
 			priority: impl.Priority,
 		})
 	}
 
 	if len(survivors) == 0 {
-		return nil, "", "", fmt.Errorf(
+		return Selection{}, fmt.Errorf(
 			"no_implementation_available: checked %d implementation(s):\n%s",
 			len(s.Spec.Implementation),
 			strings.Join(rejectionLog, "\n"),
@@ -84,7 +92,23 @@ func SelectImplementation(s *spec.Spec, params map[string]any) (*spec.Implementa
 	}
 
 	best := survivors[0]
-	return best.impl, best.toolPath, best.version, nil
+	return Selection{
+		Impl:        best.impl,
+		ToolPath:    best.toolPath,
+		ToolVersion: best.version,
+		Warnings:    best.warnings,
+	}, nil
+}
+
+// Selection is the implementation SelectImplementation chose.
+type Selection struct {
+	Impl     *spec.Implementation
+	ToolPath string
+	// ToolVersion is the first line of `<tool> --version` ("" if none).
+	ToolVersion string
+	// Warnings note version constraints that couldn't be verified
+	// (Chapter 8.4.2 "untested for this version").
+	Warnings []string
 }
 
 // isShellBuiltin returns true for tool names that are shell built-ins or
@@ -97,24 +121,4 @@ func isShellBuiltin(tool string) bool {
 		"mktemp": true,
 	}
 	return builtins[tool]
-}
-
-// probeToolVersion runs `<tool> --version` and returns the first line.
-// Returns empty string on failure. Used for `tested_against` comparison.
-func probeToolVersion(toolName, toolPath string) string {
-	cmd := exec.Command(toolPath, "--version")
-	out, err := cmd.Output()
-	if err != nil {
-		// Try -v if --version failed
-		cmd = exec.Command(toolPath, "-v")
-		out, err = cmd.Output()
-		if err != nil {
-			return ""
-		}
-	}
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	if len(lines) > 0 {
-		return lines[0]
-	}
-	return ""
 }
