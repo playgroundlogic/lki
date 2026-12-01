@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/playgroundlogic/lki/internal/gitsecurity"
 	"github.com/playgroundlogic/lki/internal/spec"
 )
 
@@ -347,7 +348,7 @@ func containsPath(root, path string) bool {
 func constraintGit(repo string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", repo}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", append(append(gitsecurity.ConfigArgs(), "-C", repo), args...)...)
 	for _, variable := range os.Environ() {
 		if !strings.HasPrefix(variable, "GIT_") {
 			cmd.Env = append(cmd.Env, variable)

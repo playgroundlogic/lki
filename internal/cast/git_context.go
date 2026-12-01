@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/playgroundlogic/lki/internal/gitsecurity"
 )
 
 type gitContext struct {
@@ -25,7 +27,7 @@ func observeGit(repo string) (gitContext, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	run := func(args ...string) (string, error) {
-		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", repo}, args...)...)
+		cmd := exec.CommandContext(ctx, "git", append(append(gitsecurity.ConfigArgs(), "-C", repo), args...)...)
 		for _, variable := range os.Environ() {
 			if !strings.HasPrefix(variable, "GIT_") {
 				cmd.Env = append(cmd.Env, variable)
@@ -74,7 +76,7 @@ func observeGit(repo string) (gitContext, error) {
 			return result, fmt.Errorf("observe Git operation: %w", err)
 		}
 	}
-	staged, err := run("diff", "--cached", "--name-only", "--no-renames", "-z", "--")
+	staged, err := run("diff", "--cached", "--no-ext-diff", "--name-only", "--no-renames", "-z", "--")
 	if err != nil {
 		return result, fmt.Errorf("observe Git index: %w", err)
 	}

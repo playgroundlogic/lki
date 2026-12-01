@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/playgroundlogic/lki/internal/gitsecurity"
 	"github.com/playgroundlogic/lki/internal/spec"
 )
 
@@ -54,6 +55,17 @@ func BuildCommand(s *spec.Spec, impl *spec.Implementation, params map[string]any
 	env := buildEnv(workDir)
 	if s != nil && s.Spec.Intent == "commit_changes" {
 		env = append(env, "GIT_LITERAL_PATHSPECS=1")
+		configArgs := gitsecurity.ConfigArgs()
+		if isShell {
+			// This function applies to both git add and git commit in the
+			// shipped template. Config arguments come from trusted constants.
+			for i, arg := range configArgs {
+				configArgs[i] = shellQuote(arg)
+			}
+			args[2] = "git() { command git " + strings.Join(configArgs, " ") + " \"$@\"; }; " + args[2]
+		} else {
+			args = append(append([]string{args[0]}, configArgs...), args[1:]...)
+		}
 	}
 
 	return &ResolvedCommand{
