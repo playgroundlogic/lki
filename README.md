@@ -6,6 +6,16 @@ LLM Knowledge Intent — a format for declaring agent-invokable operations under
 
 LKI is the policy and verification layer beneath agent tool calls. It provides a structured intent format that LLMs can consume directly, projection rules to Cedar for capability enforcement, an audit log substrate for after-the-fact verification, and an optional Tool-SI training path for high-volume specialized intents.
 
+## How LKI relates to agent runtimes
+
+LKI sits between an agent framework and a policy engine and depends on neither. A framework calls the five Surface A operations in [`gauntlet`](gauntlet/) (`StartSession`, `ToolManifest`, `Stoop`, `ReportUsage`, `EndSession`) and gets policy enforcement, budget enforcement and an audit entry for every tool call. Framework adapters live in the framework's own repository; [lki-agent](cmd/lki-agent/) is the minimal reference consumer. Below LKI, intent specs project to Cedar, which the gauntlet evaluates in process.
+
+Platform-native runtimes overlap with this. Amazon Bedrock AgentCore Gateway mediates an agent's tool calls over MCP, and AgentCore Policy evaluates Cedar policies on each call before the tool runs. If your agents run on AgentCore and their tools sit behind a Gateway, that is enforcement at the same boundary the gauntlet occupies.
+
+What LKI adds is the layer such policies are written against. An AgentCore policy names a tool and tests its raw input (`context.input.amount < 500`). An LKI spec declares what an invocation does: the paths it reads or writes, the hosts it reaches, the state it changes. The projection turns that into Cedar over capabilities, such as `Filesystem::Write` on a canonicalized path inside the workspace, so one policy covers every intent that writes files. The specs aren't tied to a platform; the same set drives a cast on a laptop, in CI or on any cloud. The audit entry (a *quill*) is a per-call, content-addressed record of the decision and the policies that made it, built for audit rather than operational telemetry.
+
+The two compose. LKI's output is already Cedar, so generating AgentCore Gateway and policy configuration from LKI specs is a projection target, as Anthropic tool definitions are today. It isn't built.
+
 ## Where to start
 
 - **Format specification:** [format/v0.2/LKI_FORMAT.md](format/v0.2/LKI_FORMAT.md)
