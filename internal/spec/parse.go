@@ -13,8 +13,34 @@ import (
 )
 
 // ErrUnsupportedFormatVersion is returned by LoadFile when lki_version is
-// not in SupportedFormatVersions. LoadDir silently skips such files.
+// not in SupportedFormatVersions. LoadDir skips such files; LoadDirReport
+// also returns them.
 var ErrUnsupportedFormatVersion = errors.New("unsupported lki_version")
+
+// UnsupportedVersionError is the error LoadFile returns for a spec whose
+// lki_version this parser does not handle. errors.Is matches it against
+// ErrUnsupportedFormatVersion.
+type UnsupportedVersionError struct {
+	Path    string
+	Version string // "(missing)" when the field is absent
+}
+
+func (e *UnsupportedVersionError) Error() string {
+	return fmt.Sprintf("%s: %v: %s", e.Path, ErrUnsupportedFormatVersion, e.Version)
+}
+
+// Is reports whether target is ErrUnsupportedFormatVersion.
+func (e *UnsupportedVersionError) Is(target error) bool { return target == ErrUnsupportedFormatVersion }
+
+// Skipped is a spec file LoadDirReport left out because of its lki_version.
+type Skipped struct {
+	Path    string
+	Version string
+}
+
+// KnownOlder reports whether the skipped file declares an earlier format
+// version kept in the tree as history (for example v1.0.0 specs at 0.1).
+func (s Skipped) KnownOlder() bool { return IsKnownOlderFormatVersion(s.Version) }
 
 // LoadFile parses a single LKI spec file at the given path.
 // Returns ErrUnsupportedFormatVersion (wrapped) when lki_version is not in
@@ -41,7 +67,7 @@ func LoadFile(path string) (*Spec, error) {
 		if ver == "" {
 			ver = "(missing)"
 		}
-		return nil, fmt.Errorf("%s: %w: %s", path, ErrUnsupportedFormatVersion, ver)
+		return nil, &UnsupportedVersionError{Path: path, Version: ver}
 	}
 
 	var s Spec
@@ -64,6 +90,13 @@ func LoadFile(path string) (*Spec, error) {
 // loader doesn't enforce that layout — it picks up any .yaml under dir
 // — but downstream tools (cedar-from-lki) may impose the convention.
 func LoadDir(dir string) ([]*Spec, error) {
+	specs, _, err := LoadDirReport(dir)
+	return specs, err
+}
+
+// LoadDirReport is LoadDir that also returns the files it skipped because
+// of their lki_version, in path order.
+func LoadDirReport(dir string) ([]*Spec, []Skipped, error) {
 	var paths []string
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -78,22 +111,25 @@ func LoadDir(dir string) ([]*Spec, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("walk %s: %w", dir, err)
+		return nil, nil, fmt.Errorf("walk %s: %w", dir, err)
 	}
 	sort.Strings(paths)
 
 	specs := make([]*Spec, 0, len(paths))
+	var skipped []Skipped
 	for _, p := range paths {
 		s, err := LoadFile(p)
 		if err != nil {
-			if errors.Is(err, ErrUnsupportedFormatVersion) {
-				continue // silently skip older/future format versions
+			var uv *UnsupportedVersionError
+			if errors.As(err, &uv) {
+				skipped = append(skipped, Skipped{Path: p, Version: uv.Version})
+				continue
 			}
-			return nil, err
+			return nil, nil, err
 		}
 		specs = append(specs, s)
 	}
-	return specs, nil
+	return specs, skipped, nil
 }
 
 // checkRequiredFields verifies that the parsed spec has the v0.2-required
@@ -121,9 +157,24 @@ func checkRequiredFields(s *Spec, path string) error {
 }
 
 // SupportedFormatVersions lists the lki_version values this parser
-// handles. Specs declaring versions outside this set produce a
-// warning at load time (TODO: surface via a separate validation pass).
+// handles. LoadDirReport reports specs declaring other versions, and
+// lki-validate surfaces them.
 var SupportedFormatVersions = []string{"0.2"}
+
+// KnownOlderFormatVersions lists earlier format versions whose specs stay
+// in the tree as history. Skipping them is expected; any other unsupported
+// version is probably a mistake.
+var KnownOlderFormatVersions = []string{"0.1"}
+
+// IsKnownOlderFormatVersion reports whether v is in KnownOlderFormatVersions.
+func IsKnownOlderFormatVersion(v string) bool {
+	for _, ov := range KnownOlderFormatVersions {
+		if ov == v {
+			return true
+		}
+	}
+	return false
+}
 
 // IsSupportedFormatVersion reports whether v is one of the supported
 // format versions.
