@@ -88,6 +88,32 @@ example:
   "--specs-dir", "/path/to/lki/specs/cli", "--quill-dir", "/path/to/quills"]}
 ```
 
+## Execution sandbox
+
+Cedar authorizes each stoop before it runs. The resolver then runs the
+command inside an OS sandbox derived from the same intent spec and
+workspace, as a second fence (F-051):
+
+| | Allowed |
+|---|---|
+| Writes | The stoop's private temp directory (`TMPDIR`, deleted afterwards), plus the workspace when the intent declares a filesystem write or delete or a state mutation |
+| Network | Only when the intent declares a network capability (`fetch_url`) |
+| Reads | Everything except `$HOME`, where only the workspace, the tool binary, `~/.gitconfig` and `~/.config/git` are readable |
+
+On macOS the sandbox is `sandbox-exec`. On Linux it is Landlock
+(kernel 5.13+; network fencing needs Landlock ABI 4, kernel 6.7+): the
+resolver re-executes its own binary as a small helper that applies the
+ruleset and then runs the command. `LKI_SANDBOX` selects the mode:
+`auto` (default) sandboxes where the platform allows and otherwise
+runs unsandboxed, `require` fails a stoop that can't be sandboxed, and
+`off` disables it.
+
+Limits: UDP (and so DNS) isn't fenced on Linux; there are no CPU or
+memory limits; reads outside `$HOME` are governed by Cedar alone; git
+features that read other files under `$HOME` (a global excludes file,
+GPG commit signing) fail under the sandbox. Run with `LKI_SANDBOX=off`
+if a cast needs them.
+
 ## Quill log
 
 Each cast produces a JSONL quill log at `.lki/quills/<cast-id>.jsonl`.

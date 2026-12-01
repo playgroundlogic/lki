@@ -28,6 +28,10 @@ type ResolvedCommand struct {
 	ToolVersion string
 	// ExecPath is the resolved path to the executable.
 	ExecPath string
+	// Sandboxed is true when the command runs under the execution
+	// sandbox (sandbox.go); SandboxNote records any gap in it.
+	Sandboxed   bool
+	SandboxNote string
 }
 
 // ExecutionResult is the outcome of running a ResolvedCommand.

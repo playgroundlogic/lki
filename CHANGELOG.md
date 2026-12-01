@@ -29,6 +29,9 @@ implements.
 - `lki-validate` reports spec files skipped for their `lki_version`: an error when named explicitly, a warning for unknown versions, and a count of known-older files. `cedar-from-lki` warns when a spec gets no projection for this reason. (#64)
 - `flightplan-compile --output` help and README say it sets the cast plan file, not the agent's workspace. (#16)
 
+### Security
+- Intent commands run in an OS sandbox derived from the intent spec and workspace (F-051). Writes are confined to the workspace when the intent writes, plus a private temp directory. Network is denied unless the intent declares it. Reads under `$HOME` are denied except the workspace, the tool and git's configuration. The sandbox is `sandbox-exec` on macOS and Landlock on Linux, with no new dependency. `LKI_SANDBOX=auto|require|off` selects the mode; the default is `auto`. (#12)
+
 ## [0.1.0] - 2026-11-30
 
 First release. Implements LKI format v0.2.
