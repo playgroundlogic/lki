@@ -10,6 +10,14 @@ implements.
 
 ## [Unreleased]
 
+### Added
+- Flight plans: `abort_on.thwarted_stoop` rule lists (`match` a Cedar action, `then: abort | continue`) are defined and enforced. A thwart no rule matches aborts. (#60)
+
+### Fixed
+- Tool schemas no longer require parameters that have a default; the required set matches the resolver's. (#67)
+- `lki-validate` reports spec files skipped for their `lki_version`: an error when named explicitly, a warning for unknown versions, and a count of known-older files. `cedar-from-lki` warns when a spec gets no projection for this reason. (#64)
+- `flightplan-compile --output` help and README say it sets the cast plan file, not the agent's workspace. (#16)
+
 ## [0.1.0] - 2026-11-30
 
 First release. Implements LKI format v0.2.
