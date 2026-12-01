@@ -153,6 +153,7 @@ lki/
     ├── flightplan/                        # Flight plan parse, validate, compile
     ├── cast/, pdp/, agent/                # Cast lifecycle, Cedar PDP wrapper, agent interface
     ├── resolver/, intentstub/             # Intent execution (real and stub)
+    ├── mcpserver/                         # Surface A over MCP stdio (gauntlet mcp)
     └── quill/                             # Audit log entries (Chapter 10)
 ```
 

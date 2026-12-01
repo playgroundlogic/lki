@@ -314,6 +314,9 @@ tomorrow — that is itself still moving. Betting LKI's enforcement
 story on whichever capability-delivery mechanism is current repeats
 F-050's coupling mistake at the protocol layer.
 
+Implemented as `gauntlet mcp --plan <plan>` (stdio; `initialize`,
+`ping`, `tools/list`, `tools/call`), with no MCP SDK dependency.
+
 Tier 3 is the reach play: "works with anything MCP speaks" is
 genuinely valuable. But it is the lowest-common-denominator, and
 relying on it alone leaves real holes — the agent's non-tool-call
@@ -511,6 +514,11 @@ projection. Revisit if a protocol-first framework forces the issue.
 start erroring." Is that sufficient, or does cast-mode-over-MCP need
 an out-of-band recall channel (e.g. an MCP notification)? Tentative:
 start with the degradation; add a channel only if real use demands it.
+`gauntlet mcp` ([#57](https://github.com/playgroundlogic/lki/issues/57)) implements the degradation: the call that
+triggers a recall returns its result plus a `[RECALLED]` line, the
+session ends, and every later `tools/call` is a tool error naming
+the reason. MCP also carries no model usage, so a cast's budget isn't
+enforced over it; guard mode is the intended fit.
 
 **Q3.** Where does the gauntlet process run relative to an
 out-of-process agent — same host, sidecar, remote service? Each has

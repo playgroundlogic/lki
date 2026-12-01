@@ -39,6 +39,8 @@ func main() {
 		runQuills(os.Args[2:])
 	case "recall":
 		runRecall(os.Args[2:])
+	case "mcp":
+		runMCP(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "gauntlet: unknown command %q\n", os.Args[1])
 		usage()
@@ -53,6 +55,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, "  cast    Execute a cast from a cast plan")
 	fmt.Fprintln(os.Stderr, "  quills  Show quill entries for a cast")
 	fmt.Fprintln(os.Stderr, "  recall  Recall a running cast before its next stoop")
+	fmt.Fprintln(os.Stderr, "  mcp     Serve a session's intents as an MCP server over stdio")
 }
 
 // runCast executes the `gauntlet cast` subcommand.

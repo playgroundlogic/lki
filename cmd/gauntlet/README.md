@@ -14,6 +14,7 @@ conditions.
 gauntlet cast --plan <castplan.yaml>   # Execute a cast
 gauntlet quills --cast <cast-id>       # Show quills for a cast
 gauntlet recall --cast <cast-id>       # Recall a running cast
+gauntlet mcp --plan <plan.yaml>        # Serve a session over MCP (stdio)
 ```
 
 ## Agent and executor
@@ -63,6 +64,29 @@ before its next stoop. Either way the summary records recall reason
 A plan with `abort_on.explicit: false` ignores `gauntlet recall`. An
 interrupt still ends it, because the process is stopping, but the
 summary records `interrupted`, not `explicit`.
+
+## MCP server
+
+`gauntlet mcp --plan <plan.yaml>` serves one session's intents as MCP
+tools over stdio, so any MCP client gets LKI policy and audit with no
+adapter. `tools/list` returns the session's tool manifest; each
+`tools/call` goes through `Stoop`. An allowed call returns the intent
+result. A thwarted or rejected call returns a tool error (`isError`)
+whose text gives the reason and the determining policies. One
+connection is one session; closing stdin ends it and writes the
+summary quill.
+
+A guard plan (`flightplan-compile --guard`) is the usual input. A cast
+plan also works: once the cast is recalled, every later call fails with
+the recall reason. MCP carries no model usage, so a cast's token or cost
+budget isn't enforced over MCP. stdout carries only the protocol; status
+lines go to stderr. Register it with a client as a stdio server, for
+example:
+
+```json
+{"command": "gauntlet", "args": ["mcp", "--plan", "/path/to/guard.yaml",
+  "--specs-dir", "/path/to/lki/specs/cli", "--quill-dir", "/path/to/quills"]}
+```
 
 ## Quill log
 
