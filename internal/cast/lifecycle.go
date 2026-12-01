@@ -123,6 +123,10 @@ func buildPoliciesText(plan *flightplan.CastPlan) string {
 	if plan.CedarPolicies.TenantTemplate != "" {
 		parts = append(parts, "// Tenant template\n"+plan.CedarPolicies.TenantTemplate)
 	}
+	// Apply the same restriction to plans compiled by older releases.
+	if !strings.Contains(plan.CedarPolicies.TenantTemplate, flightplan.GitInternalsPolicy) {
+		parts = append(parts, flightplan.GitInternalsPolicy)
+	}
 	return strings.Join(parts, "\n\n")
 }
 

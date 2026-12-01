@@ -43,7 +43,7 @@ func TestShippedHeaderAndAuthorArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = []string{"git", "commit", "--author=Test O'Name <test@example.com>", "--message", "Test commit"}
+	want = []string{"git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "commit", "--author=Test O'Name <test@example.com>", "--message", "Test commit"}
 	if got.IsShell || !reflect.DeepEqual(got.Args, want) {
 		t.Fatalf("commit arguments = %q, want %q", got.Args, want)
 	}

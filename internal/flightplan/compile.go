@@ -175,6 +175,26 @@ func projectPolicies(specs []*spec.Spec) (safetyFloor string, baselines map[stri
 	return safetyFloor, baselines, nil
 }
 
+// GitInternalsPolicy protects repository metadata from user-facing mutations.
+// Match every case variant for case-insensitive filesystems.
+const GitInternalsPolicy = `forbid (
+  principal,
+  action in [Lki::Action::"Filesystem::Write", Lki::Action::"Filesystem::Delete"],
+  resource
+)
+when {
+  context.purpose == "user_facing" &&
+  (resource.canonical like "*/.git" || resource.canonical like "*/.git/*" ||
+   resource.canonical like "*/.giT" || resource.canonical like "*/.giT/*" ||
+   resource.canonical like "*/.gIt" || resource.canonical like "*/.gIt/*" ||
+   resource.canonical like "*/.gIT" || resource.canonical like "*/.gIT/*" ||
+   resource.canonical like "*/.Git" || resource.canonical like "*/.Git/*" ||
+   resource.canonical like "*/.GiT" || resource.canonical like "*/.GiT/*" ||
+   resource.canonical like "*/.GIt" || resource.canonical like "*/.GIt/*" ||
+   resource.canonical like "*/.GIT" || resource.canonical like "*/.GIT/*")
+};
+`
+
 // buildTenantTemplate generates Cedar restrictions from the flight plan's scope.
 // This is the flight-plan-specific TIER 3 content.
 func buildTenantTemplate(fp *FlightPlan, included []*spec.Spec) string {
@@ -210,6 +230,9 @@ when {
 			b.WriteString("\n")
 		}
 	}
+
+	b.WriteString(GitInternalsPolicy)
+	b.WriteString("\n")
 
 	// Token budget bound (if set)
 	pb := fp.Budget
