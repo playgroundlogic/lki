@@ -90,7 +90,7 @@ func TestDemoScenario_FakeAgent(t *testing.T) {
 		}},
 	})
 
-	summary, err := RunCast(context.Background(), plan, fakeLLM, RunConfig{
+	summary, err := RunCast(context.Background(), gauntlet.PlanFromCompiled(plan), fakeLLM, RunConfig{
 		CastID:   "demo-test",
 		SpecsDir: filepath.Join(root, "specs", "cli"),
 		QuillDir: dir,
@@ -160,7 +160,7 @@ func TestThwartScenario_FakeAgent(t *testing.T) {
 		}},
 	})
 
-	summary, err := RunCast(context.Background(), plan, fakeLLM, RunConfig{
+	summary, err := RunCast(context.Background(), gauntlet.PlanFromCompiled(plan), fakeLLM, RunConfig{
 		CastID:   "thwart-test",
 		SpecsDir: filepath.Join(root, "specs", "cli"),
 		QuillDir: dir,
@@ -198,7 +198,7 @@ func TestToolManifest_InAgent(t *testing.T) {
 		capturedTools = req.Tools
 	}}
 
-	RunCast(context.Background(), plan, capturingLLM, RunConfig{
+	RunCast(context.Background(), gauntlet.PlanFromCompiled(plan), capturingLLM, RunConfig{
 		CastID:   "manifest-test",
 		SpecsDir: filepath.Join(root, "specs", "cli"),
 		QuillDir: dir,
@@ -231,7 +231,7 @@ func TestQuarrySentAsSystem(t *testing.T) {
 		capturedSystem = req.System
 	}}
 
-	RunCast(context.Background(), plan, capturingLLM, RunConfig{
+	RunCast(context.Background(), gauntlet.PlanFromCompiled(plan), capturingLLM, RunConfig{
 		CastID:   "quarry-test",
 		SpecsDir: filepath.Join(root, "specs", "cli"),
 		QuillDir: dir,

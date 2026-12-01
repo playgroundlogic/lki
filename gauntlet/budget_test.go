@@ -14,7 +14,7 @@ func TestReportUsage_ExhaustedBudgetThwartsStoops(t *testing.T) {
 	plan.Runtime.CostLimitResource = "tokens"
 	plan.Recall.AbortOnBudgetExhausted = true
 	s, err := gauntlet.StartSession(gauntlet.SessionConfig{
-		Plan: plan, SpecsDir: filepath.Join(repoRoot(t), "specs", "cli"), QuillDir: t.TempDir(), CastID: "budget",
+		Plan: gauntlet.PlanFromCompiled(plan), SpecsDir: filepath.Join(repoRoot(t), "specs", "cli"), QuillDir: t.TempDir(), CastID: "budget",
 	})
 	if err != nil {
 		t.Fatal(err)

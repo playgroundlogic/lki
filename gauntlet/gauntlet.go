@@ -5,8 +5,6 @@ import (
 	"time"
 
 	"github.com/playgroundlogic/lki/internal/cast"
-	"github.com/playgroundlogic/lki/internal/flightplan"
-	"github.com/playgroundlogic/lki/internal/intentstub"
 	"github.com/playgroundlogic/lki/internal/toolspec"
 )
 
@@ -15,8 +13,8 @@ import (
 // SessionConfig carries the parameters for StartSession.
 // Cast mode only in this session; guard mode is deferred.
 type SessionConfig struct {
-	// Plan is the compiled cast plan. Required for cast mode.
-	Plan *flightplan.CastPlan
+	// Plan is the compiled cast plan (LoadPlan, ParsePlan). Required.
+	Plan *Plan
 
 	// SpecsDir is the path to the LKI specs directory (specs/cli/).
 	// Defaults to ./specs/cli relative to the working directory.
@@ -29,8 +27,10 @@ type SessionConfig struct {
 	// CastID overrides the random cast ID (useful for tests and demos).
 	CastID string
 
-	// Executor handles authorized intents. If unset, the session uses a stub.
-	Executor intentstub.IntentExecutor
+	// Executor runs authorized intents. Use NewResolverExecutor for real
+	// execution. If unset, the session uses the stub executor (no side
+	// effects).
+	Executor Executor
 
 	// Now overrides the time source (injectable for tests).
 	Now func() time.Time
@@ -165,15 +165,15 @@ type Usage struct {
 // It loads Cedar policies from the plan, loads specs, opens the quill log,
 // zeroes the stoop counter, and starts the timeout clock.
 func StartSession(cfg SessionConfig) (*Session, error) {
-	if cfg.Plan == nil {
+	if cfg.Plan == nil || cfg.Plan.p == nil {
 		return nil, fmt.Errorf("StartSession: Plan is required")
 	}
 
-	c, err := cast.NewCast(cfg.Plan, cast.Config{
+	c, err := cast.NewCast(cfg.Plan.p, cast.Config{
 		CastID:   cfg.CastID,
 		SpecsDir: cfg.SpecsDir,
 		QuillDir: cfg.QuillDir,
-		Executor: cfg.Executor,
+		Executor: internalExecutor(cfg.Executor),
 		Now:      cfg.Now,
 		Verbose:  cfg.Verbose,
 		Model:    cfg.Model,

@@ -49,7 +49,7 @@ func TestRunCast_RecallsWhenBudgetExhausted(t *testing.T) {
 			})}}
 	}
 	fake := NewFakeLLM([]LLMResponse{read("t1"), read("t2"), read("t3"), read("t4")})
-	sum, err := RunCast(context.Background(), plan, fake, RunConfig{
+	sum, err := RunCast(context.Background(), gauntlet.PlanFromCompiled(plan), fake, RunConfig{
 		CastID: "budget", SpecsDir: filepath.Join(root, "specs", "cli"), QuillDir: dir,
 	})
 	if err != nil {
@@ -81,7 +81,7 @@ func TestRunCast_RecallsWhenBudgetExhausted(t *testing.T) {
 func TestRunCast_UnpricedModelWithCurrencyBudgetFailsEarly(t *testing.T) {
 	plan := compilePlan(t, "example1_json_to_yaml.yaml")
 	fake := NewFakeLLM(nil)
-	_, err := RunCast(context.Background(), plan, fake, RunConfig{
+	_, err := RunCast(context.Background(), gauntlet.PlanFromCompiled(plan), fake, RunConfig{
 		Model: "claude-unpriced", SpecsDir: filepath.Join(repoRoot(t), "specs", "cli"), QuillDir: t.TempDir(),
 	})
 	if err == nil {

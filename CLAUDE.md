@@ -238,7 +238,9 @@ frameworks above. It depends on neither.
 **Integration contract (Surface A):** the `gauntlet` package exposes five
 operations (`StartSession / ToolManifest / Stoop / ReportUsage / EndSession`).
 Any agent framework calls these to get policy enforcement, budget enforcement
-and audit. The LKI module
+and audit. Plans and executors are public types (`LoadPlan`, `Executor`), and
+`examples/adapter` is a separate module that must build against `gauntlet`
+alone; CI fails if an internal type leaks into the contract. The LKI module
 ships no framework integration — framework adapters live in the framework's
 own repository and import LKI, not the other way around.
 

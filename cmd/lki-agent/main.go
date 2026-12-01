@@ -18,9 +18,6 @@ import (
 	"os"
 
 	"github.com/playgroundlogic/lki/gauntlet"
-	"github.com/playgroundlogic/lki/internal/cast"
-	"github.com/playgroundlogic/lki/internal/flightplan"
-	"github.com/playgroundlogic/lki/internal/intentstub"
 )
 
 func main() {
@@ -58,14 +55,14 @@ func main() {
 		os.Exit(2)
 	}
 
-	plan, err := cast.LoadCastPlan(*planPath)
+	plan, err := gauntlet.LoadPlan(*planPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "lki-agent: %v\n", err)
 		os.Exit(1)
 	}
 
-	if *model != "" && *model != plan.Bird {
-		fmt.Fprintf(os.Stderr, "lki-agent: warning: --model %s overrides the plan's bird %q; the quill records both\n", *model, plan.Bird)
+	if *model != "" && *model != plan.Bird() {
+		fmt.Fprintf(os.Stderr, "lki-agent: warning: --model %s overrides the plan's bird %q; the quill records both\n", *model, plan.Bird())
 	}
 
 	var llm LLM
@@ -98,7 +95,7 @@ func main() {
 		SpecsDir: *specsDir,
 		QuillDir: *quillDir,
 		Verbose:  *verbose,
-		Executor: cast.NewResolverExecutor(plan, *specsDir),
+		Executor: gauntlet.NewResolverExecutor(plan, *specsDir),
 		Price:    Price{InputPerMTok: *inPrice, OutputPerMTok: *outPrice},
 		// Bedrock prices differ from the first-party list in pricing.go.
 		RequireExplicitPrice: *provider == "bedrock",
@@ -131,7 +128,7 @@ type RunConfig struct {
 	SpecsDir string
 	QuillDir string
 	Verbose  bool
-	Executor intentstub.IntentExecutor
+	Executor gauntlet.Executor
 	// Price overrides the list price used to cost each model turn.
 	Price Price
 	// RequireExplicitPrice disables the built-in first-party list prices,
@@ -141,9 +138,9 @@ type RunConfig struct {
 
 // RunCast is the testable core: starts a gauntlet session, runs the LLM loop,
 // ends the session. Accepts an LLM interface so tests can inject FakeLLM.
-func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunConfig) (gauntlet.SessionSummary, error) {
+func RunCast(ctx context.Context, plan *gauntlet.Plan, llm LLM, cfg RunConfig) (gauntlet.SessionSummary, error) {
 	if cfg.Model == "" {
-		cfg.Model = plan.Bird
+		cfg.Model = plan.Bird()
 	}
 	if cfg.Model == "" {
 		return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: cast plan has no bird; set one in the flight plan or pass --model")
@@ -152,7 +149,7 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 	// Price model turns when the budget is a currency amount; fail before
 	// spending anything if the model can't be priced.
 	var price Price
-	if plan.Runtime.CostLimitResource == "cents" && plan.Runtime.CostLimitUnits > 0 {
+	if limit, resource := plan.Budget(); resource == "cents" && limit > 0 {
 		if cfg.RequireExplicitPrice && (cfg.Price.InputPerMTok <= 0 || cfg.Price.OutputPerMTok <= 0) {
 			return gauntlet.SessionSummary{}, fmt.Errorf("RunCast: the budget is a currency amount and this provider's prices differ from the first-party list; pass --input-usd-per-mtok and --output-usd-per-mtok")
 		}
@@ -203,7 +200,7 @@ func RunCast(ctx context.Context, plan *flightplan.CastPlan, llm LLM, cfg RunCon
 	for {
 		// Send to LLM
 		resp, err := llm.Complete(ctx, LLMRequest{
-			System:    plan.Quarry,
+			System:    plan.Quarry(),
 			Messages:  messages,
 			Tools:     llmTools,
 			Model:     cfg.Model,

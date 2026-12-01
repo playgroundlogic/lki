@@ -70,7 +70,7 @@ func runFake(t *testing.T, llm LLM, cfg RunConfig) gauntlet.SessionSummary {
 	cfg.SpecsDir = filepath.Join(repoRoot(t), "specs", "cli")
 	cfg.QuillDir = t.TempDir()
 	cfg.CastID = "provider"
-	sum, err := RunCast(context.Background(), plan, llm, cfg)
+	sum, err := RunCast(context.Background(), gauntlet.PlanFromCompiled(plan), llm, cfg)
 	if err != nil {
 		t.Fatalf("RunCast: %v", err)
 	}
@@ -157,7 +157,7 @@ func TestBedrockProviderUsesMantleWithBedrockModelID(t *testing.T) {
 func TestBedrockCurrencyBudgetNeedsExplicitPrice(t *testing.T) {
 	fake := NewFakeLLM(nil)
 	plan := compilePlan(t, "example1_json_to_yaml.yaml") // tokens: 50¢
-	_, err := RunCast(context.Background(), plan, fake, RunConfig{
+	_, err := RunCast(context.Background(), gauntlet.PlanFromCompiled(plan), fake, RunConfig{
 		SpecsDir: filepath.Join(repoRoot(t), "specs", "cli"), QuillDir: t.TempDir(), RequireExplicitPrice: true,
 	})
 	if err == nil || len(fake.Models) != 0 {
@@ -188,7 +188,7 @@ func TestLLMErrorStillWritesCastSummary(t *testing.T) {
 	defer srv.Close()
 	plan := compilePlan(t, "example1_json_to_yaml.yaml")
 	dir := t.TempDir()
-	_, err := RunCast(context.Background(), plan, firstPartyLLM(t, srv), RunConfig{
+	_, err := RunCast(context.Background(), gauntlet.PlanFromCompiled(plan), firstPartyLLM(t, srv), RunConfig{
 		CastID: "llmerr", SpecsDir: filepath.Join(repoRoot(t), "specs", "cli"), QuillDir: dir,
 	})
 	if err == nil {
@@ -332,7 +332,7 @@ func TestStoopErrorStillWritesCastSummary(t *testing.T) {
 	defer srv.Close()
 	plan := compilePlan(t, "example1_json_to_yaml.yaml")
 	dir := t.TempDir()
-	sum, err := RunCast(context.Background(), plan, firstPartyLLM(t, srv), RunConfig{
+	sum, err := RunCast(context.Background(), gauntlet.PlanFromCompiled(plan), firstPartyLLM(t, srv), RunConfig{
 		CastID: "stooperr", SpecsDir: filepath.Join(repoRoot(t), "specs", "cli"), QuillDir: dir,
 	})
 	if err == nil {

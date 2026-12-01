@@ -47,7 +47,7 @@ func TestStartSession(t *testing.T) {
 	plan := compilePlan(t, "example1_json_to_yaml.yaml")
 
 	s, err := gauntlet.StartSession(gauntlet.SessionConfig{
-		Plan:     plan,
+		Plan:     gauntlet.PlanFromCompiled(plan),
 		SpecsDir: filepath.Join(root, "specs", "cli"),
 		QuillDir: t.TempDir(),
 		CastID:   "test-start",
@@ -69,7 +69,7 @@ func TestToolManifest(t *testing.T) {
 	plan := compilePlan(t, "example1_json_to_yaml.yaml")
 
 	s, _ := gauntlet.StartSession(gauntlet.SessionConfig{
-		Plan:     plan,
+		Plan:     gauntlet.PlanFromCompiled(plan),
 		SpecsDir: filepath.Join(root, "specs", "cli"),
 		QuillDir: t.TempDir(),
 		CastID:   "test-manifest",
@@ -114,7 +114,7 @@ func TestStoop_Allowed(t *testing.T) {
 	base := time.Date(2026, 5, 20, 10, 0, 0, 0, time.UTC)
 
 	s, err := gauntlet.StartSession(gauntlet.SessionConfig{
-		Plan:     plan,
+		Plan:     gauntlet.PlanFromCompiled(plan),
 		SpecsDir: filepath.Join(root, "specs", "cli"),
 		QuillDir: dir,
 		CastID:   "test-allow",
@@ -155,7 +155,7 @@ func TestStoop_Thwarted(t *testing.T) {
 	base := time.Date(2026, 5, 20, 10, 0, 0, 0, time.UTC)
 
 	s, _ := gauntlet.StartSession(gauntlet.SessionConfig{
-		Plan:     plan,
+		Plan:     gauntlet.PlanFromCompiled(plan),
 		SpecsDir: filepath.Join(root, "specs", "cli"),
 		QuillDir: dir,
 		CastID:   "test-thwart",
@@ -188,7 +188,7 @@ func TestStoop_RecallOnThwart(t *testing.T) {
 	base := time.Date(2026, 5, 20, 10, 0, 0, 0, time.UTC)
 
 	s, _ := gauntlet.StartSession(gauntlet.SessionConfig{
-		Plan:     plan,
+		Plan:     gauntlet.PlanFromCompiled(plan),
 		SpecsDir: filepath.Join(root, "specs", "cli"),
 		QuillDir: dir,
 		CastID:   "test-recall-thwart",
@@ -215,7 +215,7 @@ func TestEndSession(t *testing.T) {
 	base := time.Date(2026, 5, 20, 10, 0, 0, 0, time.UTC)
 
 	s, _ := gauntlet.StartSession(gauntlet.SessionConfig{
-		Plan:     plan,
+		Plan:     gauntlet.PlanFromCompiled(plan),
 		SpecsDir: filepath.Join(root, "specs", "cli"),
 		QuillDir: dir,
 		CastID:   "test-end",
@@ -251,7 +251,7 @@ func TestEndSession_Double(t *testing.T) {
 	plan := compilePlan(t, "example1_json_to_yaml.yaml")
 
 	s, _ := gauntlet.StartSession(gauntlet.SessionConfig{
-		Plan:     plan,
+		Plan:     gauntlet.PlanFromCompiled(plan),
 		SpecsDir: filepath.Join(root, "specs", "cli"),
 		QuillDir: t.TempDir(),
 		CastID:   "test-double",
@@ -270,7 +270,7 @@ func TestStoop_AfterEnd(t *testing.T) {
 	plan := compilePlan(t, "example1_json_to_yaml.yaml")
 
 	s, _ := gauntlet.StartSession(gauntlet.SessionConfig{
-		Plan:     plan,
+		Plan:     gauntlet.PlanFromCompiled(plan),
 		SpecsDir: filepath.Join(root, "specs", "cli"),
 		QuillDir: t.TempDir(),
 		CastID:   "test-after-end",

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/playgroundlogic/lki/gauntlet"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -24,7 +25,7 @@ func runOneRead(t *testing.T, model string) (*FakeLLM, []*quill.Entry, string) {
 			}),
 		}},
 	})
-	if _, err := RunCast(context.Background(), plan, fake, RunConfig{
+	if _, err := RunCast(context.Background(), gauntlet.PlanFromCompiled(plan), fake, RunConfig{
 		CastID: "bird", SpecsDir: filepath.Join(root, "specs", "cli"), QuillDir: dir, Model: model,
 		Price: Price{InputPerMTok: 1, OutputPerMTok: 1}, // the override model has no list price
 	}); err != nil {
@@ -72,7 +73,7 @@ func TestModelOverrideRecordsBirdAndModel(t *testing.T) {
 func TestRunCastRequiresBirdOrModel(t *testing.T) {
 	plan := compilePlan(t, "example1_json_to_yaml.yaml")
 	plan.Bird = ""
-	_, err := RunCast(context.Background(), plan, NewFakeLLM(nil), RunConfig{
+	_, err := RunCast(context.Background(), gauntlet.PlanFromCompiled(plan), NewFakeLLM(nil), RunConfig{
 		SpecsDir: filepath.Join(repoRoot(t), "specs", "cli"), QuillDir: t.TempDir(),
 	})
 	if err == nil {

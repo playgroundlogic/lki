@@ -13,6 +13,9 @@ implements.
 ### Added
 - Flight plans: `abort_on.thwarted_stoop` rule lists (`match` a Cedar action, `then: abort | continue`) are defined and enforced. A thwart no rule matches aborts. (#60)
 
+### Changed
+- Surface A is usable from other modules. `SessionConfig.Plan` is a public `*gauntlet.Plan` (`LoadPlan`, `ParsePlan`, with `Bird`, `Quarry`, `Falconer`, `Budget` accessors) and `SessionConfig.Executor` is the public `gauntlet.Executor` interface (`ExecResult`, `NewResolverExecutor`, `NewStubExecutor`). `examples/adapter`, a separate module built in CI, drives a session through exported identifiers only. (#55)
+
 ### Fixed
 - Tool schemas no longer require parameters that have a default; the required set matches the resolver's. (#67)
 - `lki-validate` reports spec files skipped for their `lki_version`: an error when named explicitly, a warning for unknown versions, and a count of known-older files. `cedar-from-lki` warns when a spec gets no projection for this reason. (#64)
